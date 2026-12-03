@@ -35,6 +35,6 @@ func main() {
 
 	// direct run
 	if err := cmd.Run(nil); err != nil {
-		colorp.Errorln( err)
+		colorp.Errorln(err)
 	}
 }

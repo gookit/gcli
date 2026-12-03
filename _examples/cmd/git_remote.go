@@ -11,8 +11,8 @@ var gitRmtOPts = struct {
 
 // GitRemote remote command of the git.
 var GitRemote = &gcli.Command{
-	Name: "remote",
-	Desc: "remote command of the git",
+	Name:    "remote",
+	Desc:    "remote command of the git",
 	Aliases: []string{"rmt"},
 	Config: func(c *gcli.Command) {
 		c.BoolOpt(&gitRmtOPts.v, "v", "", false, "option for git remote")
@@ -23,8 +23,8 @@ var GitRemote = &gcli.Command{
 	},
 	Subs: []*gcli.Command{
 		{
-			Name: "set-url",
-			Desc: "set-url command of git remote",
+			Name:    "set-url",
+			Desc:    "set-url command of git remote",
 			Aliases: []string{"su"},
 			Config: func(c *gcli.Command) {
 				c.AddArg("name", "the remote name", true)

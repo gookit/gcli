@@ -35,7 +35,8 @@ var GitInfo = &gcli.Command{
 }
 
 // arg test:
-// 	go build console/cliapp.go && ./cliapp git --id 12 -c val ag0 ag1
+//
+//	go build console/cliapp.go && ./cliapp git --id 12 -c val ag0 ag1
 func gitExecute(_ *gcli.Command, _ []string) error {
 	info := GitInfoData{}
 

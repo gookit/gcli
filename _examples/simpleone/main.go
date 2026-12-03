@@ -14,9 +14,12 @@ var opts = struct {
 }{}
 
 // test run:
-// 	go build ./_examples/simpleone && ./simpleone -h
+//
+//	go build ./_examples/simpleone && ./simpleone -h
+//
 // test run:
-// 	go run ./_examples/simpleone
+//
+//	go run ./_examples/simpleone
 func main() {
 	cmd := gcli.Command{
 		Name:    "test",

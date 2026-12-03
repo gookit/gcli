@@ -5,9 +5,12 @@ import (
 )
 
 // test run:
-//  go build ./_examples/ggit && ./ggit -h
+//
+//	go build ./_examples/ggit && ./ggit -h
+//
 // test run:
-//  go run ./_examples/ggit
+//
+//	go run ./_examples/ggit
 func main() {
 	// Alone Running
 	cmd.GitCmd.MustRun(nil)
