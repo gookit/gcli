@@ -802,7 +802,8 @@ func (m *CliOpt) valIsEmpty(val string) bool {
 		return val == "0"
 	}
 	if m.flagType == FlagTypeFloat {
-		return val == "0.0"
+		// strconv.FormatFloat formats a zero float as "0", not "0.0".
+		return val == "0" || val == "0.0"
 	}
 	return val == ""
 }
