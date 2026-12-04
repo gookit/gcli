@@ -868,3 +868,25 @@ func TestParser_InheritOptsFrom(t *testing.T) {
 		assert.False(t, conflictChild.HasOption("mode"))
 	})
 }
+
+func TestFlags_Float64Opt_RequiredEmpty(t *testing.T) {
+	// zero float is formatted as "0" by strconv.FormatFloat, so it must be
+	// treated as empty just like the int "0" case.
+	var ratio float64
+	fs := gflag.New("testFloatReq")
+	fs.Float64Opt(&ratio, "ratio", "r", 0, "ratio value", gflag.WithRequired())
+
+	assert.True(t, fs.Opt("ratio").IsEmpty())
+
+	// not provided => required error
+	err := fs.Parse([]string{})
+	if assert.Err(t, err) {
+		assert.Eq(t, "option 'ratio' is required", err.Error())
+	}
+
+	// provided with a non-zero value => ok
+	err = fs.Parse([]string{"--ratio", "1.5"})
+	assert.NoErr(t, err)
+	assert.Eq(t, 1.5, ratio)
+	assert.False(t, fs.Opt("ratio").IsEmpty())
+}
