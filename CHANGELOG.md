@@ -7,6 +7,16 @@ and this project adheres to semantic-ish versioning.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`gcli` completion detection**: the meta-flag scan did not stop at the end-of-options marker, so a
+  token after `--` that only looked like a completion request switched an ordinary run into
+  completion mode — it skipped the app init hooks and the option parsing of the command. Tokens after
+  `--` are operands now ([#180](https://github.com/gookit/gcli/pull/180)).
+- **`gflag` float option**: a zero float option was not seen as empty — `valIsEmpty` compared with
+  `"0.0"` while `strconv.FormatFloat` writes `"0"`, so a required `Float64Opt` at its default never
+  reported `option 'ratio' is required` ([#179](https://github.com/gookit/gcli/pull/179)).
+
 ## [v3.8.6] - 2026-10-29
 
 ### Added
