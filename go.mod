@@ -6,7 +6,7 @@ require (
 	github.com/gookit/cliui v0.5.4
 	github.com/gookit/color v1.6.3
 	github.com/gookit/gopty v0.1.2
-	github.com/gookit/goutil v0.9.0
+	github.com/gookit/goutil v0.10.0
 )
 
 require (
