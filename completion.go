@@ -21,6 +21,9 @@ const (
 // 命中时本次运行为补全/生成请求, 需进入静默模式(抑制用户生命周期钩子)。
 func hasMetaFlag(args []string) bool {
 	for _, arg := range args {
+		if arg == "--" {
+			break
+		}
 		if arg == "--in-completion" || strings.HasPrefix(arg, "--in-completion=") ||
 			arg == "--gen-completion" || strings.HasPrefix(arg, "--gen-completion=") {
 			return true
