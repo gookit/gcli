@@ -450,10 +450,6 @@ func (a *CliArg) bindValue(val any) (err error) {
 		}
 	}
 
-	if a.Handler != nil {
-		val = a.Handler(val)
-	}
-
 	a.Value.V = val
 
 	if a.AfterFn != nil {
