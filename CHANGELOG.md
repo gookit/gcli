@@ -9,6 +9,12 @@ and this project adheres to semantic-ish versioning.
 
 ### Fixed
 
+- **`gflag` argument handler**: `CliArg.Handler` is the read handler of `GetValue()`, as documented,
+  so binding a value does not run it anymore. A handler that converted a string to a slice was
+  applied twice: the second run got the slice and `GetValue()` panicked with `interface conversion:
+  interface {} is []string, not string`. `Val()`, the typed accessors and `AfterFn` keep working on
+  the stored value, and a validator still converts before storage
+  ([#181](https://github.com/gookit/gcli/pull/181)).
 - **`gcli` completion detection**: the meta-flag scan did not stop at the end-of-options marker, so a
   token after `--` that only looked like a completion request switched an ordinary run into
   completion mode — it skipped the app init hooks and the option parsing of the command. Tokens after
