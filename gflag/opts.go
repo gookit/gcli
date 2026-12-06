@@ -413,7 +413,7 @@ func (m *CliOpt) uintDefault() uint {
 		return uint(m.DValue().Int())
 	}
 	value := m.unsignedDefault()
-	if value > uint64(^uint(0)) {
+	if value > math.MaxUint {
 		return 0
 	}
 	return uint(value)
