@@ -2,6 +2,8 @@ package gflag_test
 
 import (
 	"fmt"
+	"math"
+	"strconv"
 	"testing"
 	"time"
 
@@ -74,5 +76,62 @@ func TestUnsignedDefaultsPreserveConversions(t *testing.T) {
 			assert.Eq(t, uint(tc.want), u)
 			assert.Eq(t, tc.want, u64)
 		})
+	}
+}
+
+func TestUnsignedDefaultsRejectOverflow(t *testing.T) {
+	for _, value := range []any{"18446744073709551616", "+18446744073709551616", "18446744073709551616.0", float32(0x1p64), float64(0x1p64), math.Inf(1), math.NaN()} {
+		p := gflag.New("overflow")
+		var boundUint uint
+		var boundUint64 uint64
+		u := p.Uint("unsigned", "", 9, "", gflag.WithDefault(value))
+		u64 := p.Uint64("unsigned64", "", 9, "", gflag.WithDefault(value))
+		p.UintOpt(&boundUint, "bound-unsigned", "", 9, "", gflag.WithDefault(value))
+		p.Uint64Opt(&boundUint64, "bound-unsigned64", "", 9, "", gflag.WithDefault(value))
+		assert.NoErr(t, p.Parse(nil))
+		assert.Eq(t, uint(0), *u, "input %v", value)
+		assert.Eq(t, uint64(0), *u64, "input %v", value)
+		assert.Eq(t, uint(0), boundUint, "input %v", value)
+		assert.Eq(t, uint64(0), boundUint64, "input %v", value)
+	}
+	if strconv.IntSize == 32 {
+		for _, value := range []any{"4294967297", uint64(4294967297)} {
+			p := gflag.New("native-overflow")
+			var boundUint uint
+			u := p.Uint("unsigned", "", 9, "", gflag.WithDefault(value))
+			p.UintOpt(&boundUint, "bound-unsigned", "", 9, "", gflag.WithDefault(value))
+			assert.NoErr(t, p.Parse(nil))
+			assert.Eq(t, uint(0), *u)
+			assert.Eq(t, uint(0), boundUint)
+		}
+	}
+}
+
+func TestUnsignedDefaultsAcceptPositiveForms(t *testing.T) {
+	for _, tc := range []struct {
+		value any
+		want  uint64
+	}{{"+18446744073709551615", ^uint64(0)}, {"+42", 42}, {"+1.6", 2}, {float32(1.6), 1}, {float64(1.6), 1}} {
+		p := gflag.New("positive-default")
+		var bound uint64
+		value := p.Uint64("unsigned64", "", 9, "", gflag.WithDefault(tc.value))
+		p.Uint64Opt(&bound, "bound", "", 9, "", gflag.WithDefault(tc.value))
+		assert.NoErr(t, p.Parse(nil))
+		assert.Eq(t, tc.want, *value, "input %v", tc.value)
+		assert.Eq(t, tc.want, bound, "input %v", tc.value)
+	}
+}
+
+func TestUintBoundPointerDefaults(t *testing.T) {
+	positive, negative := 42, -1
+	for _, tc := range []struct {
+		value *int
+		want  uint
+	}{{&positive, 42}, {&negative, ^uint(0)}, {nil, 0}} {
+		p := gflag.New("pointer-default")
+		var bound uint
+		p.UintOpt(&bound, "unsigned", "", 9, "", gflag.WithDefault(tc.value))
+		assert.NoErr(t, p.Parse(nil))
+		assert.Eq(t, tc.want, bound)
 	}
 }

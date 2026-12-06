@@ -1,8 +1,10 @@
 package gflag
 
 import (
+	"errors"
 	"flag"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -296,7 +298,7 @@ func (co *CliOpts) Uint(name, shorts string, defVal uint, desc string, setFns ..
 	opt.flagType = FlagTypeInt
 	name = co.checkFlagInfo(opt)
 
-	ptr := co.fSet.Uint(name, uint(opt.unsignedDefault()), opt.Desc)
+	ptr := co.fSet.Uint(name, opt.uintDefault(), opt.Desc)
 	opt.flag = co.fSet.Lookup(name)
 
 	return ptr
@@ -313,9 +315,9 @@ func (co *CliOpts) UintOpt(ptr *uint, name, shorts string, defValue uint, desc s
 func (co *CliOpts) uintOpt(ptr *uint, opt *CliOpt) {
 	opt.flagType = FlagTypeInt
 	name := co.checkFlagInfo(opt)
-	defVal := opt.unsignedDefault()
+	defVal := opt.uintDefault()
 
-	opt.flag = co.fSet.UintVar(ptr, name, uint(defVal), opt.Desc)
+	opt.flag = co.fSet.UintVar(ptr, name, defVal, opt.Desc)
 }
 
 // Uint64 binding an int option flag, return pointer
@@ -357,19 +359,64 @@ func (m *CliOpt) int64Default() int64 {
 	return m.DValue().Int64()
 }
 
-// unsignedDefault preserves integer strings before the legacy numeric conversion.
+// unsignedDefault resolves nonnegative numbers without a signed intermediate.
 func (m *CliOpt) unsignedDefault() uint64 {
 	switch value := m.DefVal.(type) {
 	case uint:
 		return uint64(value)
 	case uint64:
 		return value
+	case float32:
+		if value < 0 {
+			break
+		}
+		return unsignedFloatDefault(float64(value))
+	case float64:
+		if value < 0 {
+			break
+		}
+		return unsignedFloatDefault(value)
 	case string:
-		if parsed, err := strconv.ParseUint(strings.TrimSpace(value), 10, 64); err == nil {
+		value = strings.TrimSpace(value)
+		if parsed, err := strconv.ParseUint(strings.TrimPrefix(value, "+"), 10, 64); err == nil {
 			return parsed
+		} else if errors.Is(err, strconv.ErrRange) {
+			return 0
+		}
+		if strutil.IsNumeric(value) && !strings.HasPrefix(value, "-") {
+			parsed, err := strconv.ParseFloat(value, 64)
+			if err != nil {
+				return 0
+			}
+			return unsignedFloatDefault(math.Round(parsed))
 		}
 	}
 	return uint64(m.int64Default())
+}
+
+func unsignedFloatDefault(value float64) uint64 {
+	if value >= 0 && value < 0x1p64 {
+		return uint64(value)
+	}
+	return 0
+}
+
+func (m *CliOpt) uintDefault() uint {
+	if value, ok := m.DefVal.(*int); ok {
+		if value == nil {
+			return 0
+		}
+		return uint(*value)
+	}
+	// Preserve the legacy negative-default conversion at native width.
+	if strings.HasPrefix(strings.TrimSpace(m.DValue().String()), "-") {
+		return uint(m.DValue().Int())
+	}
+	value := m.unsignedDefault()
+	if value > uint64(^uint(0)) {
+		return 0
+	}
+	return uint(value)
 }
 
 // DurationOpt binding a duration option
