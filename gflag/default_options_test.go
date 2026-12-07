@@ -65,7 +65,7 @@ func TestUnsignedDefaultsPreserveConversions(t *testing.T) {
 	for _, tc := range []struct {
 		value string
 		want  uint64
-	}{{" 42 ", 42}, {"010", 10}, {"+42", 42}, {"1.6", 2}, {"-1", ^uint64(0)}} {
+	}{{" 42 ", 42}, {"010", 10}, {"+42", 42}, {"1.6", 1}, {"-1", ^uint64(0)}} {
 		t.Run(tc.value, func(t *testing.T) {
 			p := gflag.New("defaults")
 			var u uint
@@ -111,13 +111,48 @@ func TestUnsignedDefaultsAcceptPositiveForms(t *testing.T) {
 	for _, tc := range []struct {
 		value any
 		want  uint64
-	}{{"+18446744073709551615", ^uint64(0)}, {"+42", 42}, {"+1.6", 2}, {float32(1.6), 1}, {float64(1.6), 1}} {
+	}{
+		{"+18446744073709551615", ^uint64(0)},
+		{"+42", 42},
+		// a number written as a string truncates like the same float value does:
+		// "1.6" and float64(1.6) must not give a different default.
+		{"+1.6", 1},
+		{"1.6", 1},
+		{float32(1.6), 1},
+		{float64(1.6), 1},
+	} {
 		p := gflag.New("positive-default")
 		var bound uint64
 		value := p.Uint64("unsigned64", "", 9, "", gflag.WithDefault(tc.value))
 		p.Uint64Opt(&bound, "bound", "", 9, "", gflag.WithDefault(tc.value))
 		assert.NoErr(t, p.Parse(nil))
 		assert.Eq(t, tc.want, *value, "input %v", tc.value)
+		assert.Eq(t, tc.want, bound, "input %v", tc.value)
+	}
+}
+
+func TestInt64DefaultsFollowTheUnsignedRules(t *testing.T) {
+	for _, tc := range []struct {
+		value any
+		want  int64
+	}{
+		{"42", 42},
+		{"-42", -42},
+		{"9223372036854775807", math.MaxInt64},
+		// an integer string that does not fit becomes 0, it used to wrap to MinInt64
+		{"9223372036854775808", 0},
+		{"-9223372036854775809", 0},
+		// a decimal string truncates like a float default, and 0 when out of range
+		{"1.6", 1},
+		{"-1.6", -1},
+		{"9223372036854775806.9", 0},
+	} {
+		p := gflag.New("int64-default")
+		var bound int64
+		v := p.Int64("signed", "", 9, "", gflag.WithDefault(tc.value))
+		p.Int64Opt(&bound, "bound-signed", "", 9, "", gflag.WithDefault(tc.value))
+		assert.NoErr(t, p.Parse(nil))
+		assert.Eq(t, tc.want, *v, "input %v", tc.value)
 		assert.Eq(t, tc.want, bound, "input %v", tc.value)
 	}
 }

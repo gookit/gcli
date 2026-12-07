@@ -349,14 +349,41 @@ func (co *CliOpts) uint64Opt(ptr *uint64, opt *CliOpt) {
 	opt.flag = co.fSet.Uint64Var(ptr, name, defVal, opt.Desc)
 }
 
-// int64Default preserves integer strings before the legacy numeric conversion.
+// int64Default resolves integer strings before the legacy numeric conversion, and
+// follows the same rules as the unsigned path: an integer string that does not fit
+// in an int64 becomes 0 instead of wrapping around, and a decimal string truncates
+// like a float default does.
 func (m *CliOpt) int64Default() int64 {
-	if value, ok := m.DefVal.(string); ok {
-		if parsed, err := strconv.ParseInt(strings.TrimSpace(value), 10, 64); err == nil {
-			return parsed
-		}
+	value, ok := m.DefVal.(string)
+	if !ok {
+		return m.DValue().Int64()
 	}
+
+	value = strings.TrimSpace(value)
+	if parsed, err := strconv.ParseInt(value, 10, 64); err == nil {
+		return parsed
+	} else if errors.Is(err, strconv.ErrRange) {
+		return 0
+	}
+
+	if strutil.IsNumeric(value) {
+		parsed, err := strconv.ParseFloat(value, 64)
+		if err != nil {
+			return 0
+		}
+		return signedFloatDefault(parsed)
+	}
+
 	return m.DValue().Int64()
+}
+
+// signedFloatDefault truncates a float default, and reports 0 when the value does
+// not fit in an int64.
+func signedFloatDefault(value float64) int64 {
+	if value >= -0x1p63 && value < 0x1p63 {
+		return int64(value)
+	}
+	return 0
 }
 
 // unsignedDefault resolves nonnegative numbers without a signed intermediate.
@@ -388,7 +415,9 @@ func (m *CliOpt) unsignedDefault() uint64 {
 			if err != nil {
 				return 0
 			}
-			return unsignedFloatDefault(math.Round(parsed))
+			// truncate, as a float default does: the same number written as a
+			// string and as a float must give the same option default.
+			return unsignedFloatDefault(parsed)
 		}
 	}
 	return uint64(m.int64Default())

@@ -11,8 +11,9 @@ and this project adheres to semantic-ish versioning.
 
 - **`gflag` pointer options**: the `Bool`, `Int`, `Int64`, `Uint` and `Uint64` helpers registered
   their `defVal` argument instead of the configured default, so `WithDefault()` and a `${ENV}` default
-  were ignored on the flag; `Str` and the `*Opt`/`*Var` helpers already used `opt.DValue()`. An
-  unsigned default out of range for the target width is `0` now instead of a wrapped value
+  were ignored on the flag; `Str` and the `*Opt`/`*Var` helpers already used `opt.DValue()`. A default
+  that does not fit the target width is `0` now instead of a wrapped value, and a decimal default
+  truncates like a float one (`"1.6"` and `float64(1.6)` both give `1`)
   ([#182](https://github.com/gookit/gcli/pull/182)).
 - **`gflag` argument handler**: `CliArg.Handler` is the read handler of `GetValue()`, as documented,
   so binding a value does not run it anymore. A handler that converted a string to a slice was
