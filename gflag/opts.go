@@ -1,8 +1,11 @@
 package gflag
 
 import (
+	"errors"
 	"flag"
 	"fmt"
+	"math"
+	"strconv"
 	"strings"
 	"time"
 
@@ -91,7 +94,7 @@ func (co *CliOpts) Bool(name, shorts string, defVal bool, desc string, setFns ..
 	name = co.checkFlagInfo(opt)
 
 	// binding option to flag.FlagSet
-	ptr := co.fSet.Bool(name, defVal, opt.Desc)
+	ptr := co.fSet.Bool(name, opt.DValue().Bool(), opt.Desc)
 	opt.flag = co.fSet.Lookup(name)
 
 	return ptr
@@ -222,7 +225,7 @@ func (co *CliOpts) Int(name, shorts string, defVal int, desc string, setFns ...C
 	opt.flagType = FlagTypeInt
 	name = co.checkFlagInfo(opt)
 
-	ptr := co.fSet.Int(name, defVal, opt.Desc)
+	ptr := co.fSet.Int(name, opt.DValue().Int(), opt.Desc)
 	opt.flag = co.fSet.Lookup(name)
 
 	return ptr
@@ -261,7 +264,7 @@ func (co *CliOpts) Int64(name, shorts string, defVal int64, desc string, setFns 
 	opt.flagType = FlagTypeInt
 	name = co.checkFlagInfo(opt)
 
-	p := co.fSet.Int64(name, defVal, opt.Desc)
+	p := co.fSet.Int64(name, opt.int64Default(), opt.Desc)
 	opt.flag = co.fSet.Lookup(name)
 	return p
 }
@@ -277,7 +280,7 @@ func (co *CliOpts) Int64Opt(ptr *int64, name, shorts string, defValue int64, des
 func (co *CliOpts) int64Opt(ptr *int64, opt *CliOpt) {
 	opt.flagType = FlagTypeInt
 	name := co.checkFlagInfo(opt)
-	defVal := opt.DValue().Int64()
+	defVal := opt.int64Default()
 
 	// use *p as default value
 	if defVal == 0 && *ptr != 0 {
@@ -295,7 +298,7 @@ func (co *CliOpts) Uint(name, shorts string, defVal uint, desc string, setFns ..
 	opt.flagType = FlagTypeInt
 	name = co.checkFlagInfo(opt)
 
-	ptr := co.fSet.Uint(name, defVal, opt.Desc)
+	ptr := co.fSet.Uint(name, opt.uintDefault(), opt.Desc)
 	opt.flag = co.fSet.Lookup(name)
 
 	return ptr
@@ -312,9 +315,9 @@ func (co *CliOpts) UintOpt(ptr *uint, name, shorts string, defValue uint, desc s
 func (co *CliOpts) uintOpt(ptr *uint, opt *CliOpt) {
 	opt.flagType = FlagTypeInt
 	name := co.checkFlagInfo(opt)
-	defVal := opt.DValue().Int()
+	defVal := opt.uintDefault()
 
-	opt.flag = co.fSet.UintVar(ptr, name, uint(defVal), opt.Desc)
+	opt.flag = co.fSet.UintVar(ptr, name, defVal, opt.Desc)
 }
 
 // Uint64 binding an int option flag, return pointer
@@ -323,7 +326,7 @@ func (co *CliOpts) Uint64(name, shorts string, defVal uint64, desc string, setFn
 	opt.flagType = FlagTypeInt
 	name = co.checkFlagInfo(opt)
 
-	ptr := co.fSet.Uint64(name, defVal, opt.Desc)
+	ptr := co.fSet.Uint64(name, opt.unsignedDefault(), opt.Desc)
 	opt.flag = co.fSet.Lookup(name)
 
 	return ptr
@@ -341,9 +344,79 @@ func (co *CliOpts) Uint64Opt(ptr *uint64, name, shorts string, defVal uint64, de
 func (co *CliOpts) uint64Opt(ptr *uint64, opt *CliOpt) {
 	opt.flagType = FlagTypeInt
 	name := co.checkFlagInfo(opt)
-	defVal := opt.DValue().Int64()
+	defVal := opt.unsignedDefault()
 
-	opt.flag = co.fSet.Uint64Var(ptr, name, uint64(defVal), opt.Desc)
+	opt.flag = co.fSet.Uint64Var(ptr, name, defVal, opt.Desc)
+}
+
+// int64Default preserves integer strings before the legacy numeric conversion.
+func (m *CliOpt) int64Default() int64 {
+	if value, ok := m.DefVal.(string); ok {
+		if parsed, err := strconv.ParseInt(strings.TrimSpace(value), 10, 64); err == nil {
+			return parsed
+		}
+	}
+	return m.DValue().Int64()
+}
+
+// unsignedDefault resolves nonnegative numbers without a signed intermediate.
+func (m *CliOpt) unsignedDefault() uint64 {
+	switch value := m.DefVal.(type) {
+	case uint:
+		return uint64(value)
+	case uint64:
+		return value
+	case float32:
+		if value < 0 {
+			break
+		}
+		return unsignedFloatDefault(float64(value))
+	case float64:
+		if value < 0 {
+			break
+		}
+		return unsignedFloatDefault(value)
+	case string:
+		value = strings.TrimSpace(value)
+		if parsed, err := strconv.ParseUint(strings.TrimPrefix(value, "+"), 10, 64); err == nil {
+			return parsed
+		} else if errors.Is(err, strconv.ErrRange) {
+			return 0
+		}
+		if strutil.IsNumeric(value) && !strings.HasPrefix(value, "-") {
+			parsed, err := strconv.ParseFloat(value, 64)
+			if err != nil {
+				return 0
+			}
+			return unsignedFloatDefault(math.Round(parsed))
+		}
+	}
+	return uint64(m.int64Default())
+}
+
+func unsignedFloatDefault(value float64) uint64 {
+	if value >= 0 && value < 0x1p64 {
+		return uint64(value)
+	}
+	return 0
+}
+
+func (m *CliOpt) uintDefault() uint {
+	if value, ok := m.DefVal.(*int); ok {
+		if value == nil {
+			return 0
+		}
+		return uint(*value)
+	}
+	// Preserve the legacy negative-default conversion at native width.
+	if strings.HasPrefix(strings.TrimSpace(m.DValue().String()), "-") {
+		return uint(m.DValue().Int())
+	}
+	value := m.unsignedDefault()
+	if value > math.MaxUint {
+		return 0
+	}
+	return uint(value)
 }
 
 // DurationOpt binding a duration option
@@ -362,7 +435,7 @@ func (co *CliOpts) DurationVar(ptr *time.Duration, opt *CliOpt) { co.durationOpt
 func (co *CliOpts) durationOpt(ptr *time.Duration, opt *CliOpt) {
 	opt.flagType = FlagTypeDur
 	name := co.checkFlagInfo(opt)
-	defVal := opt.DValue().Int64()
+	defVal := opt.int64Default()
 
 	opt.flag = co.fSet.DurationVar(ptr, name, time.Duration(defVal), opt.Desc)
 }
