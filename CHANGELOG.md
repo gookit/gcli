@@ -9,6 +9,11 @@ and this project adheres to semantic-ish versioning.
 
 ### Fixed
 
+- **`gflag` duration option**: a zero `time.Duration` option prints as `"0s"`, not `""`, so
+  `valIsEmpty` never treated it as empty and a `WithRequired()`/collector duration option left
+  unset was not reported (and `IsEmpty()` was false). `FlagTypeDur` now treats `"0s"` as empty,
+  like the int `"0"` and float `"0.0"` cases
+  ([#184](https://github.com/gookit/gcli/pull/184)).
 - **`gflag` pointer options**: the `Bool`, `Int`, `Int64`, `Uint` and `Uint64` helpers registered
   their `defVal` argument instead of the configured default, so `WithDefault()` and a `${ENV}` default
   were ignored on the flag; `Str` and the `*Opt`/`*Var` helpers already used `opt.DValue()`. A default
