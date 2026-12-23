@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/gookit/gcli/v3"
 	"github.com/gookit/gcli/v3/gflag"
@@ -889,4 +890,26 @@ func TestFlags_Float64Opt_RequiredEmpty(t *testing.T) {
 	assert.NoErr(t, err)
 	assert.Eq(t, 1.5, ratio)
 	assert.False(t, fs.Opt("ratio").IsEmpty())
+}
+
+func TestFlags_DurationOpt_RequiredEmpty(t *testing.T) {
+	// a zero duration is formatted as "0s" by time.Duration.String, so it must be
+	// treated as empty just like the int "0" and float "0" cases.
+	var ttl time.Duration
+	fs := gflag.New("testDurReq")
+	fs.DurationOpt(&ttl, "ttl", "t", 0, "time to live", gflag.WithRequired())
+
+	assert.True(t, fs.Opt("ttl").IsEmpty())
+
+	// not provided => required error
+	err := fs.Parse([]string{})
+	if assert.Err(t, err) {
+		assert.Eq(t, "option 'ttl' is required", err.Error())
+	}
+
+	// provided with a non-zero value => ok
+	err = fs.Parse([]string{"--ttl", "90s"})
+	assert.NoErr(t, err)
+	assert.Eq(t, 90*time.Second, ttl)
+	assert.False(t, fs.Opt("ttl").IsEmpty())
 }

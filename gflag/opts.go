@@ -907,6 +907,10 @@ func (m *CliOpt) valIsEmpty(val string) bool {
 		// strconv.FormatFloat formats a zero float as "0", not "0.0".
 		return val == "0" || val == "0.0"
 	}
+	if m.flagType == FlagTypeDur {
+		// time.Duration.String formats a zero duration as "0s", not "".
+		return val == "0s"
+	}
 	return val == ""
 }
 
@@ -966,7 +970,7 @@ func (m *CliOpt) Validate(val string) error {
 func (m *CliOpt) Flag() *Flag { return m.flag }
 
 // IsEmpty reports whether the option's current value is empty, type-aware.
-// eg: int "0" / float "0.0" / string "" are empty; bool/func never empty.
+// eg: int "0" / float "0.0" / duration "0s" / string "" are empty; bool/func never empty.
 func (m *CliOpt) IsEmpty() bool {
 	if m.flag == nil {
 		return true
