@@ -313,3 +313,22 @@ func TestApp_completionMode_hooksFireNormally(t *testing.T) {
 	app.Run([]string{"--version"})
 	is.True(hookFired, "OnAppInitAfter hook SHOULD fire in normal mode")
 }
+
+// siblings must not share the pathNames array of their parent.
+func TestCommand_Path_deepSiblings(t *testing.T) {
+	names := []string{"c1", "c2", "c3", "c4", "c5", "c6"}
+
+	root := NewCommand("root", "root desc")
+	root.Init()
+
+	parent, path := root, "root"
+	for _, name := range names {
+		first := NewCommand(name, "first desc")
+		second := NewCommand(name+"-other", "second desc")
+		parent.Add(first, second)
+
+		assert.Eq(t, path+" "+name, first.Path())
+		assert.Eq(t, path+" "+name+"-other", second.Path())
+		parent, path = first, path+" "+name
+	}
+}
