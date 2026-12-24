@@ -9,6 +9,26 @@ and this project adheres to semantic-ish versioning.
 
 ### Fixed
 
+- **`gcli` dynamic completion**: finding the current command skipped options but not their values,
+  so `app --config dev.yml top <TAB>` offered top-level commands instead of the subcommands of
+  `top`, and `app top --name sub <TAB>` continued inside `top sub`. The word after an option that
+  takes a value is skipped too; `--config=dev.yml` and bool options work as before and completing
+  the value itself is unchanged
+  ([#188](https://github.com/gookit/gcli/pull/188)).
+- **`gcli` static completion (bash)**: `buildForBashShell` skipped a command without options before
+  adding its name to the command list, so `app sta<TAB>` never completed `status` while the zsh
+  script listed it. The name and aliases are added first now; only the option `case` branch is
+  still skipped ([#187](https://github.com/gookit/gcli/pull/187)).
+- **`gcli` description backquotes**: `wrapColor2string` matched greedily, so two backquoted spans
+  in one description (the words `a` and `b` each in backquotes) became a single colored span from
+  the first backquote to the last. Each span is matched on its own now, and a lone backquote is
+  left alone
+  ([#186](https://github.com/gookit/gcli/pull/186)).
+- **`gcli` nested sibling commands**: `AddCommand` copied the parent's `pathNames` slice header
+  without limiting its capacity, so from the fourth level on siblings appended into the same
+  array and all but the last name were lost (`Path()`, `ID()`, the help usage line and `docgen`
+  files were wrong). The capacity is limited before appending, so the first append copies
+  ([#185](https://github.com/gookit/gcli/pull/185)).
 - **`gflag` duration option**: a zero `time.Duration` option prints as `"0s"`, not `""`, so
   `valIsEmpty` never treated it as empty and a `WithRequired()`/collector duration option left
   unset was not reported (and `IsEmpty()` was false). `FlagTypeDur` now treats `"0s"` as empty,
