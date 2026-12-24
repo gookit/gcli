@@ -49,13 +49,17 @@ func (app *App) resolveCompletion(words []string) []string {
 	prev := words[:len(words)-1]
 
 	// 3. 用 prev 定位"当前命令上下文": 从 app 顶层开始, 逐个处理非选项词并尝试下钻。
-	//    - 选项词(以 - 开头)在定位时直接跳过;
+	//    - 选项词(以 - 开头)在定位时直接跳过, 取值型选项连同它的值一起跳过;
 	//    - 非选项词若是当前层的命令/子命令(经 ResolveAlias 解析别名)则下钻;
 	//    - 一旦遇到不是命令的非选项词(视为参数), 立即停止下钻。
 	var curCmd *Command // 当前定位到的命令节点(nil 表示仍在 app 顶层)
-	for _, word := range prev {
+	for i := 0; i < len(prev); i++ {
+		word := prev[i]
 		if strings.HasPrefix(word, "-") {
-			// 选项词不参与命令定位
+			// 选项词不参与命令定位; 取值型选项的值(下一个词)也要跳过
+			if opt := optByRef(optsOfNode(curCmd, app), word); opt != nil && opt.TakesValue() {
+				i++
+			}
 			continue
 		}
 

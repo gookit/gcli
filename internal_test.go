@@ -313,3 +313,39 @@ func TestApp_completionMode_hooksFireNormally(t *testing.T) {
 	app.Run([]string{"--version"})
 	is.True(hookFired, "OnAppInitAfter hook SHOULD fire in normal mode")
 }
+
+// the value of an option is neither a command nor the first argument.
+func TestApp_resolveCompletion_optionValue(t *testing.T) {
+	var cfg, name string
+	var debug bool
+
+	app := NewApp(NotExitOnEnd())
+	app.On(gevent.OnAppBindOptsAfter, func(ctx *HookCtx) bool {
+		ctx.App.Flags().StrOpt(&cfg, "config", "c", "", "the config file")
+		ctx.App.Flags().BoolOpt(&debug, "debug", "d", false, "debug mode")
+		return false
+	})
+	app.Add(NewCommand("top", "top desc", func(c *Command) {
+		c.StrOpt(&name, "name", "n", "", "the name")
+		c.AddSubs(NewCommand("sub", "sub desc"), NewCommand("other", "other desc"))
+	}))
+	app.Add(NewCommand("clean", "clean desc"))
+	app.initialize()
+
+	subs := []string{"other", "sub"}
+	for _, words := range [][]string{
+		{"top", ""},
+		{"--config", "dev.yml", "top", ""},
+		{"-c", "dev.yml", "top", ""},
+		{"-c", "clean", "top", ""}, // same as a command name
+		{"--config=dev.yml", "top", ""},
+		{"--debug", "top", ""},
+		{"top", "--name", "tom", ""},
+		{"top", "--name", "sub", ""},
+	} {
+		assert.Eq(t, subs, app.resolveCompletion(words), strings.Join(words, " "))
+	}
+
+	// the value itself is still left to the shell.
+	assert.Empty(t, app.resolveCompletion([]string{"--config", ""}))
+}
