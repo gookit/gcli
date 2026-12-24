@@ -120,7 +120,7 @@ func splitPath2names(path string) []string {
 
 // regex: "`[\w ]+`"
 // regex: "`.+`"
-var codeReg = regexp.MustCompile("`" + `.+` + "`")
+var codeReg = regexp.MustCompile("`[^`\n]+`")
 
 // convert "`keywords`" to "<mga>keywords</>"
 func wrapColor2string(s string) string {

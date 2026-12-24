@@ -313,3 +313,10 @@ func TestApp_completionMode_hooksFireNormally(t *testing.T) {
 	app.Run([]string{"--version"})
 	is.True(hookFired, "OnAppInitAfter hook SHOULD fire in normal mode")
 }
+
+func Test_wrapColor2string(t *testing.T) {
+	assert.Eq(t, "use <mga>go build</> to build", wrapColor2string("use `go build` to build"))
+	assert.Eq(t, "use <mga>a</> or <mga>b</>", wrapColor2string("use `a` or `b`"))
+	assert.Eq(t, "a single ` mark", wrapColor2string("a single ` mark"))
+	assert.Eq(t, "no code", wrapColor2string("no code"))
+}
