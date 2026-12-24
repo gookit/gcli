@@ -258,7 +258,8 @@ func (c *Command) AddCommand(sub *Command) {
 	c.initialize()
 
 	// extend path names from parent
-	sub.pathNames = c.pathNames[0:]
+	// limit the capacity: otherwise sibling commands append to the same array.
+	sub.pathNames = c.pathNames[:len(c.pathNames):len(c.pathNames)]
 	// update some parser config before initializing sub command
 	sub.Flags.WithConfigFn(gflag.WithIndentLongOpt(c.ParserCfg().IndentLongOpt))
 
