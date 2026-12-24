@@ -133,6 +133,23 @@ func TestApp_GenStaticCompletionScript(t *testing.T) {
 		assert.StrContains(t, script, "--force")
 	})
 
+	t.Run("bash command without options", func(t *testing.T) {
+		app := newCompletionApp()
+		app.Add(&gcli.Command{
+			Name:    "status",
+			Desc:    "show status",
+			Aliases: []string{"st"},
+			Func:    func(c *gcli.Command, _ []string) error { return nil },
+		})
+
+		script, err := app.GenStaticCompletionScript(gcli.BashShell)
+		assert.NoErr(t, err)
+
+		_, names, _ := strings.Cut(script, `commands="`)
+		names, _, _ = strings.Cut(names, `"`)
+		assert.ContainsElems(t, strings.Fields(names), []string{"build", "clean", "st", "status", "help"})
+	})
+
 	t.Run("zsh", func(t *testing.T) {
 		script, err := app.GenStaticCompletionScript(gcli.ZshShell)
 		assert.NoErr(t, err)

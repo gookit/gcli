@@ -388,11 +388,6 @@ func buildForBashShell(app *App, data map[string]any) map[string]any {
 	nameOpts := make(map[string]string)
 
 	for n, c := range app.Commands() {
-		ops := c.FlagNames()
-		if len(ops) == 0 {
-			continue
-		}
-
 		ns := c.Aliases
 		key := n
 
@@ -402,6 +397,12 @@ func buildForBashShell(app *App, data map[string]any) map[string]any {
 			cNames = append(cNames, ns...)
 		} else {
 			cNames = append(cNames, n)
+		}
+
+		// no options to complete, but the command name is still needed above.
+		ops := c.FlagNames()
+		if len(ops) == 0 {
+			continue
 		}
 
 		var opList []string
