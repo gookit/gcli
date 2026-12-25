@@ -9,6 +9,17 @@ and this project adheres to semantic-ish versioning.
 
 ### Fixed
 
+- **`gflag` float and uint options**: binding an option wiped a value the target already held
+  (`Rate: 0.5`, `Port: 8080` became `0` with `FromStruct`, `Float64Opt`, `UintOpt` and
+  `Uint64Opt`). When the default is zero the current value is used now, like `intOpt`; a non-zero
+  default and a command-line value still win, and a kept value satisfies `required`
+  ([#190](https://github.com/gookit/gcli/pull/190)).
+- **`gflag` duration option**: a `time.Duration` field tagged `default=5s` ended up as `0s`
+  because the default went through the int64 parser, and a field that already held a value was
+  overwritten with `0s` when it had no default. A duration string is parsed with
+  `time.ParseDuration` first (a bare number is still nanoseconds), and a zero default keeps the
+  current value; a kept value satisfies `required`
+  ([#189](https://github.com/gookit/gcli/pull/189)).
 - **`gcli` dynamic completion**: finding the current command skipped options but not their values,
   so `app --config dev.yml top <TAB>` offered top-level commands instead of the subcommands of
   `top`, and `app top --name sub <TAB>` continued inside `top sub`. The word after an option that
