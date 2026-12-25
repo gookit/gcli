@@ -137,6 +137,11 @@ func (co *CliOpts) float64Opt(p *float64, opt *CliOpt) {
 	name := co.checkFlagInfo(opt)
 	defVal := opt.DValue().Float64()
 
+	// use *p as default value
+	if defVal == 0 && *p != 0 {
+		defVal = *p
+	}
+
 	opt.flag = co.fSet.Float64Var(p, name, defVal, opt.Desc)
 }
 
@@ -317,6 +322,11 @@ func (co *CliOpts) uintOpt(ptr *uint, opt *CliOpt) {
 	name := co.checkFlagInfo(opt)
 	defVal := opt.uintDefault()
 
+	// use *ptr as default value
+	if defVal == 0 && *ptr != 0 {
+		defVal = *ptr
+	}
+
 	opt.flag = co.fSet.UintVar(ptr, name, defVal, opt.Desc)
 }
 
@@ -345,6 +355,11 @@ func (co *CliOpts) uint64Opt(ptr *uint64, opt *CliOpt) {
 	opt.flagType = FlagTypeInt
 	name := co.checkFlagInfo(opt)
 	defVal := opt.unsignedDefault()
+
+	// use *ptr as default value
+	if defVal == 0 && *ptr != 0 {
+		defVal = *ptr
+	}
 
 	opt.flag = co.fSet.Uint64Var(ptr, name, defVal, opt.Desc)
 }
