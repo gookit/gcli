@@ -464,9 +464,24 @@ func (co *CliOpts) DurationVar(ptr *time.Duration, opt *CliOpt) { co.durationOpt
 func (co *CliOpts) durationOpt(ptr *time.Duration, opt *CliOpt) {
 	opt.flagType = FlagTypeDur
 	name := co.checkFlagInfo(opt)
-	defVal := opt.int64Default()
+	defVal := opt.durationDefault()
 
-	opt.flag = co.fSet.DurationVar(ptr, name, time.Duration(defVal), opt.Desc)
+	// use *ptr as default value
+	if defVal == 0 && *ptr != 0 {
+		defVal = *ptr
+	}
+
+	opt.flag = co.fSet.DurationVar(ptr, name, defVal, opt.Desc)
+}
+
+// durationDefault also reads a duration string, eg: "5s". A bare number is nanoseconds.
+func (m *CliOpt) durationDefault() time.Duration {
+	if value, ok := m.DefVal.(string); ok {
+		if parsed, err := time.ParseDuration(strings.TrimSpace(value)); err == nil {
+			return parsed
+		}
+	}
+	return time.Duration(m.int64Default())
 }
 
 // FuncOptFn func option flag func type
