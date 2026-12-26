@@ -1,6 +1,7 @@
 package gflag
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/gookit/goutil/x/assert"
@@ -32,7 +33,8 @@ func TestRearrangeArgs(t *testing.T) {
 		{"eq form not consume next", []string{"a", "--name=tom", "b"}, []string{"--name=tom", "a", "b"}},
 		{"already canonical", []string{"--name", "tom", "a", "b"}, []string{"--name", "tom", "a", "b"}},
 		{"mixed multi", []string{"a", "-v", "b", "--out", "log", "c"}, []string{"-v", "--out", "log", "a", "b", "c"}},
-		{"negative number is arg", []string{"-n", "tom", "-5"}, []string{"-n", "tom", "-5"}},
+		{"negative number is arg", []string{"-n", "tom", "-5"}, []string{"-n", "tom", "--", "-5"}},
+		{"negative number after arg", []string{"a", "-5", "-v"}, []string{"-v", "a", "-5"}},
 		{"lone dash is arg", []string{"-", "-v"}, []string{"-v", "-"}},
 		{"double dash stops reorder", []string{"a", "--", "-n", "b"}, []string{"a", "--", "-n", "b"}},
 		{"unknown opt not consume next", []string{"x", "--unknown", "y"}, []string{"--unknown", "x", "y"}},
@@ -65,4 +67,37 @@ func TestRearrangeArgs_stopAt(t *testing.T) {
 		got := rearrangeArgs([]string{"arg", "-v", "push", "-f"}, fs, isSub)
 		assert.Eq(t, []string{"-v", "arg", "push", "-f"}, got)
 	})
+}
+
+func TestParse_numberArgs(t *testing.T) {
+	tests := []struct {
+		in, args []string
+		name     string
+		ipv4     bool
+	}{
+		{in: []string{"-5"}, args: []string{"-5"}},
+		{in: []string{"-.5", "3"}, args: []string{"-.5", "3"}},
+		{in: []string{"-5", "--name", "tom", "-6"}, args: []string{"-5", "-6"}, name: "tom"},
+		{in: []string{"--name", "-5", "-6"}, args: []string{"-6"}, name: "-5"},
+		{in: []string{"--", "-5"}, args: []string{"-5"}},
+		// an option with a digit as its name
+		{in: []string{"-4", "host"}, args: []string{"host"}, ipv4: true},
+		{in: []string{"host", "-4"}, args: []string{"host"}, ipv4: true},
+		{in: []string{"-5", "-4=true"}, args: []string{"-5"}, ipv4: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(strings.Join(tt.in, " "), func(t *testing.T) {
+			var name string
+			var ipv4 bool
+			p := New("test")
+			p.StrOpt(&name, "name", "n", "", "name opt")
+			p.BoolOpt(&ipv4, "ipv4", "4", false, "ipv4 opt")
+
+			assert.NoErr(t, p.Parse(tt.in))
+			assert.Eq(t, tt.args, p.RawArgs())
+			assert.Eq(t, tt.name, name)
+			assert.Eq(t, tt.ipv4, ipv4)
+		})
+	}
 }

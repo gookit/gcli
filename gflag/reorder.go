@@ -38,6 +38,24 @@ func looksLikeOption(s string) bool {
 	return true
 }
 
+// isOptionToken reports whether the token is an option of the flag set, or looks like one.
+// A negative number is an argument, unless an option has that name. eg: -4
+func (f *FlagSet) isOptionToken(s string) bool {
+	if looksLikeOption(s) {
+		return true
+	}
+	if len(s) < 2 || s[0] != '-' {
+		return false
+	}
+
+	name := s[1:]
+	if idx := strings.IndexByte(name, '='); idx >= 0 {
+		name = name[:idx]
+	}
+	known, _ := f.optMeta(name)
+	return known
+}
+
 // rearrangeArgs reorders args into the canonical "options... arguments" form, so
 // that options written after positional arguments are still parsed correctly.
 //
@@ -53,7 +71,7 @@ func looksLikeOption(s string) bool {
 //     stops: that token and everything after are kept verbatim. This confines the
 //     reorder to the final executed command in a multi-level app.
 func rearrangeArgs(args []string, fs *FlagSet, stopAt func(string) bool) []string {
-	if len(args) < 2 {
+	if len(args) == 0 {
 		return args
 	}
 
@@ -71,7 +89,7 @@ func rearrangeArgs(args []string, fs *FlagSet, stopAt func(string) bool) []strin
 		}
 
 		// not an option-looking token => positional argument
-		if !looksLikeOption(s) {
+		if !fs.isOptionToken(s) {
 			// stop reordering at a known sub-command name; keep the rest verbatim.
 			if stopAt != nil && stopAt(s) {
 				vals = append(vals, args[i:]...)
@@ -106,5 +124,9 @@ func rearrangeArgs(args []string, fs *FlagSet, stopAt func(string) bool) []strin
 		}
 	}
 
+	// eg: -5. the std flag parsing stops at the first argument, but would take this one as an option.
+	if len(vals) > 0 && vals[0] != "--" && len(vals[0]) > 1 && vals[0][0] == '-' {
+		opts = append(opts, "--")
+	}
 	return append(opts, vals...)
 }
