@@ -9,6 +9,11 @@ and this project adheres to semantic-ish versioning.
 
 ### Fixed
 
+- **`gflag` negative number arguments**: the reordering treated `-5` as an option of the flag set
+  when it was the first argument (`add -5 3` failed with `option provided but not defined: -5`).
+  A `--` is added before the arguments when the first one starts with `-` now, and a token that is
+  a registered option with a digit name (`-4` for `--ipv4`) is treated as an option in any position
+  ([#191](https://github.com/gookit/gcli/pull/191)).
 - **`gflag` float and uint options**: binding an option wiped a value the target already held
   (`Rate: 0.5`, `Port: 8080` became `0` with `FromStruct`, `Float64Opt`, `UintOpt` and
   `Uint64Opt`). When the default is zero the current value is used now, like `intOpt`; a non-zero
