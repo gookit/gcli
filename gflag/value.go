@@ -18,6 +18,12 @@ type ValidValue struct {
 	Validator func(val string) error
 }
 
+// IsBoolFlag preserves the wrapped flag's optional boolean argument behavior.
+func (v *ValidValue) IsBoolFlag() bool {
+	b, ok := v.Value.(boolFlag)
+	return ok && b.IsBoolFlag()
+}
+
 // Set value and validate
 func (v *ValidValue) Set(s string) error {
 	if v.Validator != nil {
