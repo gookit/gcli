@@ -965,8 +965,9 @@ func (m *CliOpt) Validate(val string) error {
 				return err
 			}
 			val = valNew
-			// re-eval empty state after collected, so the Required check below is correct
-			valEmpty = m.valIsEmpty(val)
+			// Check the parsed value (e.g. "0ms" becomes "0s"), but keep
+			// the collected text for the validator and handler.
+			valEmpty = m.IsEmpty()
 		}
 	}
 
