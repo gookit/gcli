@@ -5,6 +5,7 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gookit/gcli/v3/gflag"
 	"github.com/gookit/goutil/cliutil"
@@ -92,6 +93,35 @@ func TestCliOpt_Collector(t *testing.T) {
 		assert.ErrMsg(t, fo1.ParseOpts(nil), "collect error")
 		assert.Eq(t, 0, optInt)
 	})
+}
+
+func TestCliOpt_RequiredAfterCollection(t *testing.T) {
+	var ttl time.Duration
+	var handled string
+	fo := newFlagOptions()
+	input := "0ms"
+	fo.DurationOpt(&ttl, "ttl", "", 0, "time to live", gflag.WithRequired(),
+		gflag.WithCollector(func() (string, error) { return input, nil }),
+		gflag.WithHandler(func(s string) error {
+			handled = s
+			return nil
+		}),
+	)
+
+	assert.ErrMsg(t, fo.ParseOpts(nil), "option 'ttl' is required")
+	assert.Empty(t, handled)
+
+	input = "1000ms"
+	assert.NoErr(t, fo.ParseOpts(nil))
+	assert.Eq(t, time.Second, ttl)
+	assert.Eq(t, input, handled)
+
+	var count int
+	opts := newFlagOptions()
+	opts.IntOpt2(&count, "count", "item count", gflag.WithRequired(),
+		gflag.WithCollector(func() (string, error) { return "00", nil }),
+	)
+	assert.ErrMsg(t, opts.ParseOpts(nil), "option 'count' is required")
 }
 
 func TestCliOpt_Question(t *testing.T) {
