@@ -9,6 +9,14 @@ and this project adheres to semantic-ish versioning.
 
 ### Fixed
 
+- **`gflag` boolean `ValidValue`**: wrapping a boolean flag in `ValidValue` made `--verbose input.txt`
+  consume the filename as the flag value and fail validation. `ValidValue` forwards `IsBoolFlag` to
+  the wrapped value now, so the filename stays positional
+  ([#193](https://github.com/gookit/gcli/pull/193)).
+- **`gflag` required options with a collector**: a required duration rejected `--ttl 0ms` but accepted
+  the same `0ms` from a collector (and a required int accepted `00`). After `Set`, the required check
+  uses the parsed value (`CliOpt.IsEmpty()`) while the collected text is still passed to the
+  validator and handler ([#192](https://github.com/gookit/gcli/pull/192)).
 - **`gflag` negative number arguments**: the reordering treated `-5` as an option of the flag set
   when it was the first argument (`add -5 3` failed with `option provided but not defined: -5`).
   A `--` is added before the arguments when the first one starts with `-` now, and a token that is
