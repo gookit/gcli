@@ -29,7 +29,7 @@ func (p *Parser) InheritOptsFrom(src *Parser, category ...string) {
 
 	for name, opt := range src.Opts() {
 		// 子命令局部同名选项优先, 跳过继承
-		if p.HasOption(name) {
+		if p.HasOption(name) || p.IsShortName(name) {
 			continue
 		}
 		// 选项未绑定 flag.Value, 无法复用, 跳过
