@@ -9,6 +9,12 @@ and this project adheres to semantic-ish versioning.
 
 ### Fixed
 
+- **`gflag` string defaults on a preset field**: binding a string option whose target already held a
+  value (`Host: "old"` with `default=127.0.0.1`, or `StrOpt`/`StrOpt2`/`StrVar` with a configured
+  default) used the preset value as the flag default and dropped the configured default or ENV
+  expansion. The preset value is used only when no default is configured now, and that fallback
+  clears the cached default wrapper, matching numeric options
+  ([#195](https://github.com/gookit/gcli/pull/195)).
 - **`gflag.InheritOptsFrom`**: an inherited option whose full name matched a local short alias (for
   example a parent required `n` and a child option `name` with short `n`) was still registered, so a
   valid local invocation failed the required check. Inherited options whose name is already a local
