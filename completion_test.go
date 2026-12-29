@@ -163,6 +163,29 @@ func TestApp_GenStaticCompletionScript(t *testing.T) {
 		assert.StrContains(t, script, "packages and dependencies")
 	})
 
+	t.Run("zsh single quote in descriptions", func(t *testing.T) {
+		app := newCompletionApp()
+		app.Add(&gcli.Command{
+			Name: "whoami",
+			Desc: "show the user's info",
+			Config: func(c *gcli.Command) {
+				var name, dir string
+				c.StrOpt(&name, "name", "n", "", "the user's name")
+				c.StrOpt(&dir, "dir", "", "", "the user's dir")
+			},
+			Func: func(c *gcli.Command, _ []string) error { return nil },
+		})
+
+		script, err := app.GenStaticCompletionScript(gcli.ZshShell)
+		assert.NoErr(t, err)
+
+		// an unescaped quote ends the string early, zsh then can't load the script
+		assert.StrContains(t, script, `user'\''s info`)
+		assert.StrContains(t, script, `{-n,--name}'[the user'\''s name]'`)
+		assert.StrContains(t, script, `'--dir[the user'\''s dir]'`)
+		assert.StrNotContains(t, script, "user's")
+	})
+
 	t.Run("pwsh not supported for static", func(t *testing.T) {
 		// pwsh 仅支持动态(瘦)脚本, 静态嵌入不支持 -> 返回 error
 		script, err := app.GenStaticCompletionScript(gcli.PwshShell)
