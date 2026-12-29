@@ -9,6 +9,10 @@ and this project adheres to semantic-ish versioning.
 
 ### Fixed
 
+- **`gflag.InheritOptsFrom`**: an inherited option whose full name matched a local short alias (for
+  example a parent required `n` and a child option `name` with short `n`) was still registered, so a
+  valid local invocation failed the required check. Inherited options whose name is already a local
+  short name are skipped now ([#194](https://github.com/gookit/gcli/pull/194)).
 - **`gflag` boolean `ValidValue`**: wrapping a boolean flag in `ValidValue` made `--verbose input.txt`
   consume the filename as the flag value and fail validation. `ValidValue` forwards `IsBoolFlag` to
   the wrapped value now, so the filename stays positional
