@@ -210,9 +210,10 @@ func (co *CliOpts) StringOpt2(p *string, nameAndShorts, desc string, setFns ...C
 
 // binding option and shorts
 func (co *CliOpts) strOpt(p *string, opt *CliOpt) {
-	// use *p as default value
-	if *p != "" {
+	// use *p as default value only when no default is configured
+	if *p != "" && opt.DValue().String() == "" {
 		opt.DefVal = *p
+		opt.defVal = nil
 	}
 
 	opt.flagType = FlagTypeString

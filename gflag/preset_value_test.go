@@ -37,3 +37,42 @@ func TestFloatAndUintOptionsKeepFieldValue(t *testing.T) {
 	assert.Eq(t, uint(81), opts.Port)
 	assert.Eq(t, uint64(3), opts.Size)
 }
+
+func TestStringOptionDefaultOverridesPresetValue(t *testing.T) {
+	t.Setenv("GCLI_STR_DEFAULT_TEST", "env.example")
+
+	opts := struct {
+		Keep string `flag:"name=keep"`
+		Host string `flag:"name=host;default=127.0.0.1"`
+		Env  string `flag:"name=env;default=${GCLI_STR_DEFAULT_TEST}"`
+	}{Keep: "preset", Host: "old", Env: "old-env"}
+
+	p := gflag.New("str-preset")
+	assert.NoErr(t, p.FromStruct(&opts))
+	assert.Eq(t, "preset", p.LookupFlag("keep").DefValue)
+	assert.Eq(t, "127.0.0.1", p.LookupFlag("host").DefValue)
+	assert.Eq(t, "env.example", p.LookupFlag("env").DefValue)
+	assert.Eq(t, "${GCLI_STR_DEFAULT_TEST}", p.Opt("env").DefaultText())
+
+	optStr := "old-opt"
+	opt2Str := "old-opt2"
+	varStr := "old-var"
+	envPreset := "${GCLI_STR_DEFAULT_TEST}"
+	p.StrOpt(&optStr, "opt", "", "opt-default", "str opt")
+	p.StrOpt2(&opt2Str, "opt2", "str opt2", gflag.WithDefault("opt2-default"))
+	p.StrVar(&varStr, gflag.NewOpt("var", "str var", "var-default"))
+	p.StrOpt2(&envPreset, "env-preset", "env in target")
+
+	assert.NoErr(t, p.Parse(nil))
+	assert.Eq(t, "preset", opts.Keep)
+	assert.Eq(t, "127.0.0.1", opts.Host)
+	assert.Eq(t, "env.example", opts.Env)
+	assert.Eq(t, "opt-default", optStr)
+	assert.Eq(t, "opt2-default", opt2Str)
+	assert.Eq(t, "var-default", varStr)
+	assert.Eq(t, "env.example", envPreset)
+
+	assert.NoErr(t, p.Parse([]string{"--host", "cli.example", "--keep", "cli-keep"}))
+	assert.Eq(t, "cli.example", opts.Host)
+	assert.Eq(t, "cli-keep", opts.Keep)
+}
