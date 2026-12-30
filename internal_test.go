@@ -375,3 +375,87 @@ func TestApp_resolveCompletion_optionValue(t *testing.T) {
 	// the value itself is still left to the shell.
 	assert.Empty(t, app.resolveCompletion([]string{"--config", ""}))
 }
+
+// newSharedOptsApp 构造带共享(继承)选项与隐藏命令、隐藏选项的补全夹具。
+func newSharedOptsApp() *App {
+	app := NewApp(func(a *App) { a.ExitOnEnd = false })
+
+	app.Add(NewCommand("git", "git desc", func(c *Command) {
+		var dir, format, name, debug string
+		c.SharedOpts().StrOpt(&dir, "git-dir", "g", "the git dir")
+		c.SharedOpts().StrOpt2(&format, "format", "output format", gflag.WithChoices("json", "yaml"))
+		c.StrOpt2(&debug, "debug-only", "internal option", func(opt *CliOpt) { opt.Hidden = true })
+
+		c.AddSubs(
+			NewCommand("commit", "commit desc", func(sc *Command) {
+				sc.StrOpt(&name, "name", "n", "the name")
+			}),
+			NewCommand("inner", "inner desc", func(sc *Command) {
+				sc.Hidden = true
+				sc.Aliases = []string{"in"}
+			}),
+		)
+	}))
+	app.Add(NewCommand("secret", "secret desc", func(c *Command) {
+		var key string
+		c.Hidden = true
+		c.Aliases = []string{"sec"}
+		c.StrOpt(&key, "key", "", "the key")
+	}))
+
+	return app
+}
+
+func TestApp_resolveCompletion_sharedOpts(t *testing.T) {
+	tests := []struct {
+		words, want []string
+	}{
+		// 共享选项在定义它的命令及其子命令上都可补全
+		{[]string{"git", "-"}, []string{"--format", "--git-dir", "-g"}},
+		{[]string{"git", "commit", "-"}, []string{"--format", "--git-dir", "--name", "-g", "-n"}},
+		// 候选值
+		{[]string{"git", "commit", "--format", ""}, []string{"json", "yaml"}},
+		{[]string{"git", "--format", "y"}, []string{"yaml"}},
+		// 共享选项的值不是子命令
+		{[]string{"git", "--git-dir", "commit", ""}, []string{"commit"}},
+		{[]string{"git", "-g", "commit", "commit", "--n"}, []string{"--name"}},
+	}
+
+	for _, tt := range tests {
+		t.Run(strings.Join(tt.words, " "), func(t *testing.T) {
+			// 新建 app: 合并共享选项只会执行一次
+			assert.Eq(t, tt.want, newSharedOptsApp().resolveCompletion(tt.words))
+		})
+	}
+}
+
+func TestApp_resolveCompletion_hiddenCommands(t *testing.T) {
+	app := newSharedOptsApp()
+
+	assert.Eq(t, []string{"git", "help"}, app.resolveCompletion(nil))
+	assert.Empty(t, app.resolveCompletion([]string{"sec"}))
+	assert.Eq(t, []string{"commit"}, app.resolveCompletion([]string{"git", ""}))
+	// 已输入隐藏命令时, 仍可补全它的选项
+	assert.Eq(t, []string{"--key"}, app.resolveCompletion([]string{"secret", "--"}))
+}
+
+func TestApp_GenStaticCompletionScript_sharedAndHidden(t *testing.T) {
+	for _, shell := range []string{BashShell, ZshShell} {
+		t.Run(shell, func(t *testing.T) {
+			script, err := newSharedOptsApp().GenStaticCompletionScript(shell)
+			assert.NoErr(t, err)
+
+			assert.StrContains(t, script, "--git-dir")
+			assert.StrContains(t, script, "--format")
+			assert.StrContains(t, script, "--key")
+			assert.NotContains(t, script, "debug-only")
+
+			if shell == BashShell {
+				assert.StrContains(t, script, `commands="git help"`)
+			} else {
+				assert.StrContains(t, script, "'git[Git desc(alias )]'")
+				assert.NotContains(t, script, "Secret desc")
+			}
+		})
+	}
+}

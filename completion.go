@@ -104,37 +104,31 @@ func (app *App) resolveCompletion(words []string) []string {
 		items = app.topLevelNames()
 	} else {
 		// 当前节点为某命令: 候选为其子命令名
-		items = completionSubNames(curCmd)
+		items = curCmd.visibleNames()
 	}
 
 	// 5. 用 cur 做前缀过滤, 去重、排序后返回
 	return filterAndSort(items, cur)
 }
 
-// topLevelNames 返回顶层补全名: 所有顶层命令名 + 命令别名 + 内置 help(去重、排序)。
+// topLevelNames 返回顶层补全名: 所有可见的顶层命令名 + 命令别名 + 内置 help(去重、排序)。
 func (app *App) topLevelNames() []string {
-	var names []string
-	for name := range app.CmdNameMap() {
-		names = append(names, name)
-	}
-	// 顶层命令别名
-	for alias := range app.AliasesMapping() {
-		names = append(names, alias)
-	}
-	// 内置 help 命令
-	names = append(names, HelpCommand)
-
-	return filterAndSort(names, "")
+	return filterAndSort(append(app.visibleNames(), HelpCommand), "")
 }
 
-// completionSubNames 返回命令 c 的子命令名 + 子命令别名(去重、排序)。
-func completionSubNames(c *Command) []string {
+// visibleNames returns the names and aliases of all direct commands, except of the
+// hidden ones: like on the help panel, they are not offered by the completion.
+func (b *base) visibleNames() []string {
 	var names []string
-	for name := range c.CmdNameMap() {
-		names = append(names, name)
+	for name, c := range b.commands {
+		if c.Visible() {
+			names = append(names, name)
+		}
 	}
-	for alias := range c.AliasesMapping() {
-		names = append(names, alias)
+	for alias, name := range b.cmdAliases.Mapping() {
+		if c, ok := b.commands[name]; !ok || c.Visible() {
+			names = append(names, alias)
+		}
 	}
 	return names
 }
@@ -162,17 +156,34 @@ func completionOptNames(node *Command, app *App) []string {
 		// app 顶层: 全局选项
 		addOpts(app.fs.Opts(), app.fs.ShortNames)
 	} else {
-		addOpts(node.Opts(), node.ShortNames)
+		addOpts(optsOfNode(node, app), node.ShortNames)
 	}
 	return names
 }
 
-// optsOfNode 返回某节点的选项元数据表: node 为 nil 时取 app 全局选项, 否则取命令自身选项。
+// optsOfNode 返回某节点的选项元数据表: node 为 nil 时取 app 全局选项, 否则取命令自身选项与继承的共享选项。
 func optsOfNode(node *Command, app *App) map[string]*CliOpt {
 	if node == nil {
 		return app.fs.Opts()
 	}
+	// 合并共享(继承)选项: 补全请求不会解析该命令的选项, 此时可能还未合并。幂等。
+	node.mergeSharedOpts()
 	return node.Opts()
+}
+
+// visibleOptNames returns the sorted names of the options to put in a static script,
+// including the shared options but not the hidden ones.
+func visibleOptNames(c *Command) []string {
+	c.mergeSharedOpts()
+
+	var names []string
+	for name, opt := range c.Opts() {
+		if !opt.Hidden {
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	return names
 }
 
 // optByRef 按命令行里的选项引用(--name / -x)解析出对应的 CliOpt; 找不到返回 nil。
@@ -398,19 +409,23 @@ func buildForBashShell(app *App, data map[string]any) map[string]any {
 		if len(ns) > 0 {
 			ns = append(ns, n)
 			key = strings.Join(ns, "|")
-			cNames = append(cNames, ns...)
 		} else {
-			cNames = append(cNames, n)
+			ns = []string{n}
+		}
+
+		// the options of a hidden command can still be completed.
+		if c.Visible() {
+			cNames = append(cNames, ns...)
 		}
 
 		// no options to complete, but the command name is still needed above.
-		ops := c.FlagNames()
+		ops := visibleOptNames(c)
 		if len(ops) == 0 {
 			continue
 		}
 
 		var opList []string
-		for opName := range ops {
+		for _, opName := range ops {
 			pfx := "--"
 			if len(opName) == 1 {
 				pfx = "-"
@@ -482,9 +497,12 @@ func buildForZshShell(app *App, data map[string]any) map[string]any {
 	nameOpts := make(map[string]opInfos)
 
 	for n, c := range app.Commands() {
-		nameDes[c.Name] = fmtDes(c.Desc) + "(alias " + c.Aliases.String() + ")"
+		// the options of a hidden command can still be completed.
+		if c.Visible() {
+			nameDes[c.Name] = fmtDes(c.Desc) + "(alias " + c.Aliases.String() + ")"
+		}
 
-		ops := c.FlagNames()
+		ops := visibleOptNames(c)
 		oplen := len(ops)
 		if oplen == 0 {
 			continue
@@ -499,10 +517,8 @@ func buildForZshShell(app *App, data map[string]any) map[string]any {
 		}
 
 		sfx := " \\"
-		var i int
 		var opis []string
-		for opName := range ops {
-			i++
+		for i, opName := range ops {
 			pfx := "--"
 			opDes := fmtDes(c.Flags.LookupFlag(opName).Usage)
 
@@ -519,7 +535,7 @@ func buildForZshShell(app *App, data map[string]any) map[string]any {
 			}
 
 			// latest item
-			if oplen == i {
+			if oplen == i+1 {
 				sfx = ""
 			}
 
