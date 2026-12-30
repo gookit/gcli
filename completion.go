@@ -536,9 +536,10 @@ func buildForZshShell(app *App, data map[string]any) map[string]any {
 }
 
 // fmtDes 清理描述中的颜色标签与方括号/反引号, 避免破坏 zsh 补全语法。
+// 描述会写入单引号字符串, 其中的单引号也需转义。
 func fmtDes(str string) string {
 	str = color.ClearTag(str)
-	return strings.NewReplacer("`", "", "[", "", "]", "").Replace(str)
+	return strings.NewReplacer("`", "", "[", "", "]", "", "'", `'\''`).Replace(str)
 }
 
 // bashDynamicTpl 瘦(动态) bash 补全脚本模板:
