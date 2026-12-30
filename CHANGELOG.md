@@ -9,6 +9,9 @@ and this project adheres to semantic-ish versioning.
 
 ### Fixed
 
+- **zsh static completion**: a description containing a single quote (`user's info`) ended the zsh
+  string early and broke the script. Single quotes are escaped as `'\''` now
+  ([#196](https://github.com/gookit/gcli/pull/196)).
 - **`gflag` string defaults on a preset field**: binding a string option whose target already held a
   value (`Host: "old"` with `default=127.0.0.1`, or `StrOpt`/`StrOpt2`/`StrVar` with a configured
   default) used the preset value as the flag default and dropped the configured default or ENV
