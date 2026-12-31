@@ -313,3 +313,30 @@ func (m *mapStrValue) Set(s string) error {
 
 // IsRepeatable allow multi `--opt k=v` inputs.
 func (m *mapStrValue) IsRepeatable() bool { return true }
+
+// defaultListValue is a repeatable value that holds the default value of the option.
+// The first input replaces the default, the next ones are added.
+type defaultListValue struct {
+	flag.Value
+	reset     func()
+	isDefault bool
+}
+
+// String is also called on a zero value, to render the help.
+func (v *defaultListValue) String() string {
+	if v.Value == nil {
+		return ""
+	}
+	return v.Value.String()
+}
+
+func (v *defaultListValue) Set(s string) error {
+	if v.isDefault {
+		v.isDefault = false
+		v.reset()
+	}
+	return v.Value.Set(s)
+}
+
+// IsRepeatable allow multi inputs.
+func (v *defaultListValue) IsRepeatable() bool { return true }

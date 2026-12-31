@@ -489,6 +489,8 @@ func main() {
 - `gcli.TagRuleSimple`：`flag:"desc;required;default;shorts"`
 - `gcli.TagRuleField`：用**字段名**(SnakeCase) 做选项名，元数据从独立 tag 键读取。
 
+对于 slice 和 map 字段，`default` 是逗号分隔的列表(`a,b` 或 `k1=v1,k2=v2`)，传入选项值时会替换默认值；`enum` 会校验 slice 的每一项。
+
 > **匿名嵌套结构体在三种规则下都会自动展开**——内部字段按当前生效的规则读取；内嵌*未导出*类型(如下方的 `commonOpts`)同样有效。
 
 ```go

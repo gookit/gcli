@@ -2,6 +2,7 @@ package gflag
 
 import (
 	"fmt"
+	"reflect"
 
 	"github.com/gookit/goutil/arrutil"
 	"github.com/gookit/goutil/cflag"
@@ -36,6 +37,19 @@ func enumValidator(choices []string) func(string) error {
 			return nil
 		}
 		return fmt.Errorf("value %q is not in the allowed list: %v", val, choices)
+	}
+}
+
+// enumListValidator is like enumValidator, but checks every item of the slice list.
+func enumListValidator(choices []string, list reflect.Value) func(string) error {
+	validate := enumValidator(choices)
+	return func(string) error {
+		for i := 0; i < list.Len(); i++ {
+			if err := validate(fmt.Sprint(list.Index(i).Interface())); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
 }
 
