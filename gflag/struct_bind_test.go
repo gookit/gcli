@@ -137,3 +137,34 @@ func TestFlags_FromStruct_unsupportedSlice(t *testing.T) {
 	assert.Err(t, err)
 	assert.StrContains(t, err.Error(), "unsupport slice type")
 }
+
+func TestFlags_FromStruct_ignoredAnonymousField(t *testing.T) {
+	type Common struct {
+		Verbose bool `flag:"v" desc:"verbose"`
+	}
+	type valueOptions struct {
+		Common `flag:"-"`
+		Name   string `flag:"n" desc:"name"`
+	}
+	type pointerOptions struct {
+		*Common `flag:"-"`
+		Name    string `flag:"n" desc:"name"`
+	}
+	for _, tc := range []struct {
+		name string
+		opts any
+	}{
+		{"value", &valueOptions{}},
+		{"pointer", &pointerOptions{Common: &Common{}}},
+		{"nil pointer", &pointerOptions{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fs := gflag.New("test")
+			assert.NoErr(t, fs.FromStruct(tc.opts, gflag.TagRuleField))
+			assert.False(t, fs.HasOption("verbose"))
+			assert.True(t, fs.HasOption("name"))
+			assert.NoErr(t, fs.Parse([]string{"--name", "test"}))
+			assert.Err(t, fs.Parse([]string{"--verbose"}))
+		})
+	}
+}

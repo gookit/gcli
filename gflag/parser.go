@@ -329,6 +329,9 @@ func (p *Parser) fromStructValue(v reflect.Value, tagName string) error {
 	for i := 0; i < t.NumField(); i++ {
 		sf := t.Field(i)
 		name := sf.Name
+		if p.cfg.TagRuleType == TagRuleField && sf.Tag.Get(tagName) == "-" {
+			continue // skip before expanding anonymous fields
+		}
 
 		// 支持匿名嵌套结构体: 递归展开其内部字段。
 		// 关键: 必须先于下面的"未导出字段名跳过"判断, 否则内嵌的是*未导出类型*
@@ -361,10 +364,7 @@ func (p *Parser) fromStructValue(v reflect.Value, tagName string) error {
 		// only treat as an option field when one of flag/desc/default/required tag exists.
 		var str string
 		if p.cfg.TagRuleType == TagRuleField {
-			flagTag, hasFlag := sf.Tag.Lookup(tagName)
-			if hasFlag && flagTag == "-" {
-				continue // explicit skip by `flag:"-"`
-			}
+			_, hasFlag := sf.Tag.Lookup(tagName)
 
 			_, hasDesc := sf.Tag.Lookup("desc")
 			_, hasDef := sf.Tag.Lookup("default")
