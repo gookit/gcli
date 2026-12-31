@@ -9,6 +9,10 @@ and this project adheres to semantic-ish versioning.
 
 ### Fixed
 
+- **completion**: dynamic completion and the static bash/zsh scripts did not offer options inherited from a parent (`SharedOpts`), and offered hidden commands and hidden options. Shared options are merged before completing, hidden commands are left out of the offered names while their options stay completable, and hidden options are omitted from the static scripts
+  ([#198](https://github.com/gookit/gcli/pull/198)).
+- **`gflag` struct binding**: an embedded struct tagged `flag:"-"` was expanded before the skip check, so its fields were registered as flags. Fields tagged `flag:"-"` are skipped before anonymous fields are expanded
+  ([#197](https://github.com/gookit/gcli/pull/197)).
 - **zsh static completion**: a description containing a single quote (`user's info`) ended the zsh
   string early and broke the script. Single quotes are escaped as `'\''` now
   ([#196](https://github.com/gookit/gcli/pull/196)).
