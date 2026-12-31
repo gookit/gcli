@@ -151,3 +151,118 @@ func TestMarkdownTree(t *testing.T) {
 	_, err = os.Stat(filepath.Join(dir, "demo_child.md"))
 	assert.NoErr(t, err)
 }
+
+// newSharedOptsApp 构造带多级共享(继承)选项的 app: top -> mid -> leaf
+func newSharedOptsApp() *gcli.App {
+	app := gcli.NewApp(gcli.NotExitOnEnd())
+
+	app.Add(gcli.NewCommand("top", "top command", func(c *gcli.Command) {
+		var dir, token, format, debug string
+		c.SharedOpts().StrOpt(&dir, "git-dir", "g", ".git", "the git dir")
+		c.SharedOpts().StrOpt2(&token, "token", "the api token", gflag.WithRequired())
+		c.SharedOpts().StrOpt2(&format, "format", "shared format")
+		c.SharedOpts().StrOpt2(&debug, "debug-only", "internal option", func(opt *gflag.CliOpt) { opt.Hidden = true })
+
+		c.Add(gcli.NewCommand("mid", "mid command", func(c *gcli.Command) {
+			var level int
+			var dir2 string
+			c.SharedOpts().IntOpt(&level, "level", "", 3, "the mid level")
+			c.SharedOpts().StrOpt(&dir2, "git-dir", "g", "other", "the mid git dir")
+
+			c.Add(gcli.NewCommand("leaf", "leaf command", func(c *gcli.Command) {
+				var format, name string
+				c.StrOpt(&format, "format", "", "json", "local format")
+				c.StrOpt(&name, "name", "n", "", "the name")
+			}))
+		}))
+	}))
+	app.Add(gcli.NewCommand("other", "other command"))
+	return app
+}
+
+func TestCmdMarkdown_sharedOpts(t *testing.T) {
+	const head = "## Options\n\n" +
+		"Option | Type | Default | Required | Description\n" +
+		"-------|------|---------|----------|------------\n"
+
+	tests := []struct {
+		path, want string
+	}{
+		{"top", head +
+			"`--format` | string |  | No | shared format\n" +
+			"`-g, --git-dir` | string | .git | No | the git dir\n" +
+			"`--token` | string |  | Yes | the api token\n\n"},
+		// 多级继承: 同名共享选项以最靠近根的为准, 局部选项优先
+		{"top:mid:leaf", head +
+			"`--format` | string | json | No | local format\n" +
+			"`-g, --git-dir` | string | .git | No | the git dir\n" +
+			"`--level` | int | 3 | No | the mid level\n" +
+			"`-n, --name` | string |  | No | the name\n" +
+			"`--token` | string |  | Yes | the api token\n\n"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.path, func(t *testing.T) {
+			c := newSharedOptsApp().MatchByPath(tt.path)
+			md := docgen.CmdMarkdown(c)
+
+			assert.StrContains(t, md, tt.want)
+			// 重复生成结果一致
+			assert.Eq(t, md, docgen.CmdMarkdown(c))
+		})
+	}
+
+	md := docgen.CmdMarkdown(newSharedOptsApp().MatchByPath("other"))
+	assert.NotContains(t, md, "## Options")
+}
+
+func TestCmdMan_sharedOpts(t *testing.T) {
+	man := docgen.CmdMan(newSharedOptsApp().MatchByPath("top:mid:leaf"))
+
+	assert.StrContains(t, man, ".SH OPTIONS\n"+
+		".TP\n\\fB\\-\\-format\\fR\nlocal format\n"+
+		".TP\n\\fB\\-g, \\-\\-git\\-dir\\fR\nthe git dir\n"+
+		".TP\n\\fB\\-\\-level\\fR\nthe mid level\n"+
+		".TP\n\\fB\\-n, \\-\\-name\\fR\nthe name\n"+
+		".TP\n\\fB\\-\\-token\\fR\nthe api token\n")
+	assert.NotContains(t, man, "internal option")
+}
+
+// 生成文档不能影响之后的绑定与执行
+func TestCmdMarkdown_keepsCommand(t *testing.T) {
+	t.Run("add a shared option after", func(t *testing.T) {
+		var one, two string
+		c := gcli.NewCommand("top", "top command").WithFunc(func(*gcli.Command, []string) error { return nil })
+		c.SharedOpts().StrOpt(&one, "one", "", "", "option one")
+		app := gcli.NewApp(gcli.NotExitOnEnd())
+		app.Add(c)
+
+		assert.StrContains(t, docgen.CmdMarkdown(c), "--one")
+		assert.StrContains(t, docgen.CmdMan(c), "\\-\\-one")
+
+		c.SharedOpts().StrOpt(&two, "two", "", "", "option two")
+		assert.Eq(t, 0, app.Run([]string{"top", "--one", "a", "--two", "b"}))
+		assert.Eq(t, "a", one)
+		assert.Eq(t, "b", two)
+
+		// 执行(合并)之后绑定的局部选项仍在文档中
+		c.StrOpt(new(string), "late", "", "", "late option")
+		assert.StrContains(t, docgen.CmdMarkdown(c), "--late")
+	})
+
+	t.Run("before the command is added", func(t *testing.T) {
+		var local, shared string
+		c := gcli.NewCommand("top", "top command", func(c *gcli.Command) {
+			c.StrOpt(&local, "tok", "t", "", "local token")
+			c.Func = func(*gcli.Command, []string) error { return nil }
+		})
+		c.SharedOpts().StrOpt(&shared, "tok", "t", "", "shared token")
+		docgen.CmdMarkdown(c)
+
+		app := gcli.NewApp(gcli.NotExitOnEnd())
+		app.Add(c)
+		assert.Eq(t, 0, app.Run([]string{"top", "--tok", "a"}))
+		assert.Eq(t, "a", local)
+		assert.Empty(t, shared)
+	})
+}

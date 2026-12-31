@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/gookit/color"
@@ -624,6 +625,56 @@ func (c *Command) mergeSharedOpts() {
 		opt.Question = ""
 		opt.Handler = nil
 	}
+}
+
+// AllOpts returns the options accepted by the command: its own ones and the shared
+// options inherited from its ancestors, the same as shown on the command help.
+//
+// 只读: 不合并进 c.Flags, 因此不影响之后的绑定与执行。冲突规则与 InheritOptsFrom 一致;
+// 共享选项返回其原始定义, 合并后的副本已清除 Required 等字段(见 mergeSharedOpts)。
+func (c *Command) AllOpts() map[string]*CliOpt {
+	opts := make(map[string]*CliOpt, len(c.Opts()))
+	used := make(map[string]bool) // 已占用的选项名与短名
+	set := func(name string, opt *CliOpt) {
+		opts[name], used[name] = opt, true
+		for _, short := range opt.Shorts {
+			used[short] = true
+		}
+	}
+	add := func(name string, opt *CliOpt) {
+		if !used[name] && !slices.ContainsFunc(opt.Shorts, func(s string) bool { return used[s] }) {
+			set(name, opt)
+		}
+	}
+
+	// 局部选项优先
+	for name, opt := range c.Opts() {
+		if !c.sharedMerged || c.localOptNames[name] {
+			set(name, opt)
+		}
+	}
+
+	// 从根到叶的共享选项; 合并之后才定义的不会被命令识别, 跳过
+	var chain []*Command
+	for cur := c; cur != nil; cur = cur.parent {
+		chain = append(chain, cur)
+	}
+	for i := len(chain) - 1; i >= 0; i-- {
+		if chain[i].sharedFs == nil {
+			continue
+		}
+		for name, opt := range chain[i].sharedFs.Opts() {
+			if !c.sharedMerged || c.HasOption(name) {
+				add(name, opt)
+			}
+		}
+	}
+
+	// 合并之后才绑定的局部选项
+	for name, opt := range c.Opts() {
+		add(name, opt)
+	}
+	return opts
 }
 
 // prepareSharedOpts 在实际执行命令前, 沿祖先链(含自身)对共享选项统一做一遍「值已确定」的处理:

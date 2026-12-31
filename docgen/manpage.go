@@ -57,8 +57,8 @@ func CmdMan(c *gcli.Command) string {
 		buf.WriteString(roffLine(renderText(c, c.Help)) + "\n")
 	}
 
-	// OPTIONS(跳过 Hidden)
-	opts := c.Opts()
+	// OPTIONS(包含继承的共享选项, 跳过 Hidden)
+	opts := c.AllOpts()
 	if hasVisibleOpts(opts) {
 		buf.WriteString(".SH OPTIONS\n")
 		for _, name := range sortedOptNames(opts) {
