@@ -101,3 +101,16 @@ func TestParse_numberArgs(t *testing.T) {
 		})
 	}
 }
+
+func TestParse_missingValueAfterArg(t *testing.T) {
+	for _, args := range [][]string{{"file", "-o"}, {"-5", "--out"}} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			var out string
+			p := New("test")
+			p.StrOpt(&out, "out", "o", "default", "out opt")
+
+			assert.ErrMsg(t, p.Parse(args), "flag option needs an argument: --out")
+			assert.Eq(t, "default", out)
+		})
+	}
+}

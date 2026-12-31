@@ -117,7 +117,12 @@ func rearrangeArgs(args []string, fs *FlagSet, stopAt func(string) bool) []strin
 
 		// a known value-taking option consumes the next token as its value.
 		if !hasEq {
-			if known, isBool := fs.optMeta(name); known && !isBool && i < n {
+			if known, isBool := fs.optMeta(name); known && !isBool {
+				if i == n {
+					// Leave the option last so parseOne reports its missing value
+					// instead of consuming a positional argument or an inserted "--".
+					return opts
+				}
 				opts = append(opts, args[i])
 				i++
 			}
