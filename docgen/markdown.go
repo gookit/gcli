@@ -95,8 +95,8 @@ func CmdMarkdown(c *gcli.Command) string {
 		buf.WriteString("**Aliases**: `" + c.Aliases.String() + "`\n\n")
 	}
 
-	// Options 表(跳过 Hidden 选项)
-	opts := c.Opts()
+	// Options 表(包含继承的共享选项, 跳过 Hidden 选项)
+	opts := c.AllOpts()
 	if hasVisibleOpts(opts) {
 		buf.WriteString("## Options\n\n")
 		buf.WriteString("Option | Type | Default | Required | Description\n")
