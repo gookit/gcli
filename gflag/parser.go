@@ -482,11 +482,18 @@ func (p *Parser) fromStructValue(v reflect.Value, tagName string) error {
 		case reflect.String:
 			p.StrVar(addr.(*string), opt)
 		case reflect.Slice:
-			if !p.bindSliceField(fv, opt) {
+			if mp["enum"] != "" {
+				opt.Validator = enumListValidator(opt.Choices, fv)
+			}
+			if ok, err := p.bindSliceField(fv, opt); err != nil {
+				return fmt.Errorf("field: %s - %w", name, err)
+			} else if !ok {
 				return fmt.Errorf("field: %s - unsupport slice type(%s) for binding flag", name, ft.String())
 			}
 		case reflect.Map:
-			if !p.bindMapField(fv, opt) {
+			if ok, err := p.bindMapField(fv, opt); err != nil {
+				return fmt.Errorf("field: %s - %w", name, err)
+			} else if !ok {
 				return fmt.Errorf("field: %s - unsupport map type(%s) for binding flag", name, ft.String())
 			}
 		default:
@@ -501,7 +508,7 @@ func (p *Parser) fromStructValue(v reflect.Value, tagName string) error {
 // It reuses the cflag list value types (Strings/Ints/Booleans). They share the
 // same underlying type as the native slice, so the field address is pointer-
 // convertible to the value type (no unsafe). Returns false for unsupported elem.
-func (p *Parser) bindSliceField(fv reflect.Value, opt *CliOpt) bool {
+func (p *Parser) bindSliceField(fv reflect.Value, opt *CliOpt) (bool, error) {
 	var target reflect.Type
 	switch fv.Type().Elem().Kind() {
 	case reflect.String:
@@ -511,28 +518,54 @@ func (p *Parser) bindSliceField(fv reflect.Value, opt *CliOpt) bool {
 	case reflect.Bool:
 		target = reflect.TypeOf(Booleans(nil))
 	default:
-		return false
+		return false, nil
 	}
 
 	// *[]T -> *cflag.XXX (identical underlying type, so convertible)
 	pv := fv.Addr().Convert(reflect.PointerTo(target)).Interface().(flag.Value)
-	p.Var(pv, opt)
-	return true
+	return true, p.bindListValue(pv, fv, opt)
 }
 
 // bindMapField binds a map[string]string field as a repeatable `--opt k=v` option.
 // Returns false for unsupported map key/elem types.
-func (p *Parser) bindMapField(fv reflect.Value, opt *CliOpt) bool {
+func (p *Parser) bindMapField(fv reflect.Value, opt *CliOpt) (bool, error) {
 	mt := fv.Type()
 	if mt.Key().Kind() != reflect.String || mt.Elem().Kind() != reflect.String {
-		return false
+		return false, nil
 	}
 
 	// support named map types too: *T -> *map[string]string (convertible)
 	mapPtrType := reflect.PointerTo(reflect.TypeOf(map[string]string(nil)))
 	ref := fv.Addr().Convert(mapPtrType).Interface().(*map[string]string)
-	p.Var(&mapStrValue{ref: ref, sep: "="}, opt)
-	return true
+	return true, p.bindListValue(&mapStrValue{ref: ref, sep: "="}, fv, opt)
+}
+
+// bindListValue binds a repeatable value of the field fv, and applies the default
+// of its tag: values separated by a comma. eg: "a,b", "k1=v1,k2=v2"
+func (p *Parser) bindListValue(v flag.Value, fv reflect.Value, opt *CliOpt) error {
+	if opt.DValue().String() == "" {
+		p.Var(v, opt)
+		return nil
+	}
+
+	lv := &defaultListValue{Value: v, reset: func() { fv.Set(reflect.Zero(fv.Type())) }}
+	p.Var(lv, opt)
+
+	// get it after binding, that has replaced an ENV var by its value.
+	items := strutil.Split(opt.DValue().String(), ",")
+	if len(items) == 0 {
+		return nil
+	}
+
+	lv.reset()
+	for _, item := range items {
+		if err := v.Set(item); err != nil {
+			return fmt.Errorf("invalid default value %q: %w", item, err)
+		}
+	}
+	lv.isDefault = true
+	opt.flag.DefValue = lv.String()
+	return nil
 }
 
 // Required flag option name(s)

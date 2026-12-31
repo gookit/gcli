@@ -168,3 +168,79 @@ func TestFlags_FromStruct_ignoredAnonymousField(t *testing.T) {
 		})
 	}
 }
+
+// the default tag also works for slice and map fields, an input replaces it
+func TestFlags_FromStruct_listDefault(t *testing.T) {
+	t.Setenv("GCLI_LIST_DEFAULT_TEST", "x,y")
+	type opts struct {
+		Names []string          `flag:"name=names;shorts=n;default=a, b"`
+		Ports []int             `flag:"name=ports;default=80,443;required=true"`
+		Flags []bool            `flag:"name=flags;default=true"`
+		Meta  map[string]string `flag:"name=meta;default=k1=v1,k2=v2"`
+		Env   []string          `flag:"name=env;default=${GCLI_LIST_DEFAULT_TEST}"`
+		Unset []string          `flag:"name=unset;default=${GCLI_LIST_UNSET_TEST}"`
+	}
+
+	t.Run("no input", func(t *testing.T) {
+		o := &opts{Names: []string{"old"}, Unset: []string{"old"}}
+		fs := gflag.New("test")
+		assert.NoErr(t, fs.FromStruct(o))
+		assert.NoErr(t, fs.Parse(nil))
+		assert.Eq(t, []string{"a", "b"}, o.Names)
+		assert.Eq(t, []int{80, 443}, o.Ports)
+		assert.Eq(t, []bool{true}, o.Flags)
+		assert.Eq(t, map[string]string{"k1": "v1", "k2": "v2"}, o.Meta)
+		assert.Eq(t, []string{"x", "y"}, o.Env)
+		assert.Eq(t, []string{"old"}, o.Unset)
+		assert.Eq(t, "a,b", fs.Opt("names").DefaultText())
+
+		help := fs.BuildOptsHelp()
+		assert.StrContains(t, help, "(default <magentaB>a,b</>) <cyan>(repeatable)</>")
+		assert.StrContains(t, help, "(default <magentaB>${GCLI_LIST_DEFAULT_TEST}</>)")
+	})
+
+	t.Run("input replaces default", func(t *testing.T) {
+		o := &opts{}
+		fs := gflag.New("test")
+		assert.NoErr(t, fs.FromStruct(o))
+		assert.NoErr(t, fs.Parse([]string{"-n", "c", "--names", "d", "--ports", "8080", "--meta", "k3=v3"}))
+		assert.Eq(t, []string{"c", "d"}, o.Names)
+		assert.Eq(t, []int{8080}, o.Ports)
+		assert.Eq(t, map[string]string{"k3": "v3"}, o.Meta)
+		assert.Eq(t, []bool{true}, o.Flags)
+	})
+
+	t.Run("invalid default", func(t *testing.T) {
+		type invalid struct {
+			Ports []int `flag:"name=ports;default=80,http"`
+		}
+		assert.ErrSubMsg(t, gflag.New("test").FromStruct(&invalid{}), `field: Ports - invalid default value "http"`)
+	})
+}
+
+// the enum tag checks every item of a slice field
+func TestFlags_FromStruct_listEnum(t *testing.T) {
+	type opts struct {
+		Langs  []string `flag:"name=langs;enum=go,php,java"`
+		Levels []int    `flag:"name=levels;enum=1,2,3"`
+	}
+
+	parse := func(args ...string) (*opts, error) {
+		o := &opts{}
+		fs := gflag.New("test")
+		assert.NoErr(t, fs.FromStruct(o))
+		return o, fs.Parse(args)
+	}
+
+	_, err := parse()
+	assert.NoErr(t, err)
+	o, err := parse("--langs", "go", "--langs", "php", "--levels", "1", "--levels", "3")
+	assert.NoErr(t, err)
+	assert.Eq(t, []string{"go", "php"}, o.Langs)
+	assert.Eq(t, []int{1, 3}, o.Levels)
+
+	_, err = parse("--langs", "go", "--langs", "ruby")
+	assert.ErrSubMsg(t, err, `value "ruby" is not in the allowed list`)
+	_, err = parse("--levels", "4")
+	assert.ErrSubMsg(t, err, `value "4" is not in the allowed list`)
+}

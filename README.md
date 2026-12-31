@@ -245,6 +245,9 @@ func main() {
 - `gcli.TagRuleField`: use the **field name** (SnakeCase) as the option name, read meta
   from independent tag keys.
 
+For slice and map fields, `default` is a comma-separated list (`a,b` or `k1=v1,k2=v2`) that an input
+replaces, and `enum` checks every item of a slice.
+
 > **Anonymous embedded structs are expanded automatically under all three rules** — each
 > inner field is read using whichever rule is active. This also works for embedded
 > *unexported* types (e.g. `commonOpts` below).
