@@ -94,6 +94,17 @@ func (app *App) resolveCompletion(words []string) []string {
 		}
 	}
 
+	// 3.6 当前词是 --opt=val / -o=val 形式时, 补全该选项的候选值, 候选保留 "--opt=" 前缀。
+	if ref, _, ok := strings.Cut(cur, "="); ok && strings.HasPrefix(ref, "-") {
+		var items []string
+		if opt := optByRef(optsOfNode(curCmd, app), ref); opt != nil && opt.TakesValue() {
+			for _, val := range opt.Choices {
+				items = append(items, ref+"="+val)
+			}
+		}
+		return filterAndSort(items, cur)
+	}
+
 	// 4. 根据 cur 产出候选
 	var items []string
 	if strings.HasPrefix(cur, "-") {
@@ -572,14 +583,27 @@ var bashDynamicTpl = `#!/usr/bin/env {{.Shell}}
 # Usage: source {{.FileName}}
 
 _complete_for_{{.BinName}} () {
-    local cur words
-    cur="${COMP_WORDS[COMP_CWORD]}"
-    # 已输入的词(从命令名之后到当前光标处, 含当前正在输入的词), 交给二进制计算候选
-    words=("${COMP_WORDS[@]:1:$COMP_CWORD}")
+    local cur word prefix="" n=0 words=()
+    # 已输入的词(从命令名之后到当前光标处, 含当前正在输入的词), 交给二进制计算候选。
+    # bash 会把 --opt=val 拆成 "--opt" "=" "val" 三个词, 这里先还原为一个词
+    for word in "${COMP_WORDS[@]:1:$COMP_CWORD}"; do
+        if (( n > 0 )) && [[ ${words[n-1]} == -*= || ( ${words[n-1]} == -* && $word == "=" ) ]]; then
+            words[n-1]+="$word"
+        else
+            words[n++]="$word"
+        fi
+    done
+    cur="${words[n-1]}"
+
+    # readline 只替换 "=" 之后的部分, 因此候选需要去掉 "--opt=" 前缀
+    if [[ $cur == -*=* && $COMP_WORDBREAKS == *=* ]]; then
+        prefix="${cur%"${cur##*=}"}"
+    fi
 
     local IFS=$'\n'
     # 2>/dev/null 丢弃 stderr, 只取 stdout 的候选行
     COMPREPLY=( $(compgen -W "$("{{.BinName}}" --in-completion "${words[@]}" 2>/dev/null)" -- "$cur") )
+    COMPREPLY=( "${COMPREPLY[@]#"$prefix"}" )
 }
 
 # complete -F {auto_complete_func} {bin_filename}

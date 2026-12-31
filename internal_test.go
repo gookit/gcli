@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -456,6 +458,79 @@ func TestApp_GenStaticCompletionScript_sharedAndHidden(t *testing.T) {
 				assert.StrContains(t, script, "'git[Git desc(alias )]'")
 				assert.NotContains(t, script, "Secret desc")
 			}
+		})
+	}
+}
+
+// the value can also be joined to the option: --name=val
+func TestApp_resolveCompletion_joinedOptionValue(t *testing.T) {
+	var env, name string
+	var force bool
+
+	app := NewApp(NotExitOnEnd())
+	app.Add(NewCommand("build", "build desc", func(c *Command) {
+		c.StrOpt2(&env, "env,e", "the env", gflag.WithChoices("dev", "prod", "k=v"))
+		c.StrOpt(&name, "name", "n", "", "the name")
+		c.BoolOpt(&force, "force", "f", false, "force build")
+		c.AddSubs(NewCommand("image", "image desc"))
+	}))
+	app.initialize()
+
+	for _, tt := range []struct {
+		words []string
+		want  []string
+	}{
+		{[]string{"build", "--env="}, []string{"--env=dev", "--env=k=v", "--env=prod"}},
+		{[]string{"build", "--env=p"}, []string{"--env=prod"}},
+		{[]string{"build", "--env=k="}, []string{"--env=k=v"}},
+		{[]string{"build", "-e=d"}, []string{"-e=dev"}},
+		{[]string{"build", "--env=none"}, nil},
+		{[]string{"build", "--name="}, nil},    // no choices
+		{[]string{"build", "--force="}, nil},   // bool option
+		{[]string{"build", "--unknown="}, nil}, // not defined
+		{[]string{"build", "--env=prod", ""}, []string{"image"}},
+	} {
+		t.Run(strings.Join(tt.words, " "), func(t *testing.T) {
+			assert.Eq(t, tt.want, app.resolveCompletion(tt.words))
+		})
+	}
+}
+
+// bash splits --name=val into three words, and only replaces the text after the "=".
+func TestApp_GenCompletionScript_bashJoinedOptionValue(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs bash")
+	}
+	if _, err := exec.LookPath(BashShell); err != nil {
+		t.Skip("needs bash")
+	}
+
+	script, err := NewApp().GenCompletionScript(BashShell, "myapp")
+	assert.NoErr(t, err)
+
+	for _, tt := range []struct {
+		// words is the content of COMP_WORDS, request the words the binary should get.
+		words, request, candidates, want string
+	}{
+		{`myapp build --env =`, "build --env=", "--env=dev --env=prod", "dev prod"},
+		{`myapp build --env = p`, "build --env=p", "--env=prod", "prod"},
+		{`myapp build --env = k =`, "build --env=k=", "--env=k=v", "v"},
+		{`myapp build --env = prod im`, "build --env=prod im", "image", "image"},
+		{`myapp build --env p`, "build --env p", "prod", "prod"},
+		{`myapp build --en`, "build --en", "--env", "--env"},
+		{`myapp bu`, "bu", "build", "build"},
+	} {
+		t.Run(tt.words, func(t *testing.T) {
+			// a function takes the place of the binary
+			code := fmt.Sprintf(`myapp() { local IFS=" "; [[ "$*" == "--in-completion %s" ]] && printf '%%s\n' %s; }
+%s
+COMP_WORDS=(%s); COMP_CWORD=$(( ${#COMP_WORDS[@]} - 1 ))
+_complete_for_myapp
+echo "${COMPREPLY[*]}"`, tt.request, tt.candidates, script, tt.words)
+
+			out, err := exec.Command(BashShell, "--norc", "-c", code).CombinedOutput()
+			assert.NoErr(t, err)
+			assert.Eq(t, tt.want, strings.TrimSpace(string(out)))
 		})
 	}
 }
