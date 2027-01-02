@@ -555,6 +555,9 @@ func (co *CliOpts) checkFlagInfo(opt *CliOpt) string {
 		}
 		panicf("redefined option flag '%s'", name)
 	}
+	if n, ok := co.shorts[name]; ok {
+		panicf("option name '%s' has been used as a short name by option '%s'", name, n)
+	}
 
 	// NOTICE: must init some required fields
 	if co.names == nil {

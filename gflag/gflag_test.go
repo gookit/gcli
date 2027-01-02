@@ -296,6 +296,19 @@ func TestFlags_CheckShorts(t *testing.T) {
 		fs.IntOpt(&i, "int1", "s", 0, "desc")
 	}, "gflag: short name 's' has been used as an option name")
 
+	// A short name also reserves the option name, regardless of registration order.
+	aliasFirst := gcli.NewFlags()
+	str := aliasFirst.Str("str", "s", "", "desc")
+	assert.PanicsMsg(t, func() {
+		aliasFirst.Int("s", "", 0, "desc")
+	}, "gflag: option name 's' has been used as a short name by option 'str'")
+	assert.False(t, aliasFirst.HasOption("s"))
+	assert.Nil(t, aliasFirst.LookupFlag("s"))
+	count := aliasFirst.Int("count", "", 0, "desc")
+	assert.NoErr(t, aliasFirst.Parse([]string{"-s", "val", "--count", "2"}))
+	assert.Eq(t, "val", *str)
+	assert.Eq(t, 2, *count)
+
 	assert.PanicsMsg(t, func() {
 		var str string
 		fs := gcli.NewFlags()
