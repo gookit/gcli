@@ -459,3 +459,16 @@ func TestApp_GenStaticCompletionScript_sharedAndHidden(t *testing.T) {
 		})
 	}
 }
+
+func TestNewGlobalOptsNoColor(t *testing.T) {
+	is := assert.New(t)
+
+	t.Setenv("NO_COLOR", "")
+	is.False(newGlobalOpts().NoColor)
+
+	t.Setenv("NO_COLOR", "1")
+	is.True(newGlobalOpts().NoColor)
+
+	t.Setenv("NO_COLOR", "0")
+	is.False(newGlobalOpts().NoColor)
+}
