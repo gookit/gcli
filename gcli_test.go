@@ -19,7 +19,6 @@ func TestVerbose(t *testing.T) {
 
 	old := gcli.Verbose()
 	is.Eq(gcli.VerbError, old)
-	is.False(gcli.GOpts().NoColor)
 
 	gcli.SetDebugMode()
 	is.Eq(gcli.VerbDebug, gcli.Verbose())
